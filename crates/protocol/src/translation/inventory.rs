@@ -1,4 +1,4 @@
-use super::{Flow, Registry, item_components, registry_id};
+use super::{Flow, Registry, Target, item_components};
 use crate::packet::{Fields, varint};
 use anyhow::{Context, Result, ensure};
 
@@ -6,18 +6,18 @@ const MAX_SLOTS: usize = 1024;
 const MAX_COMPONENTS: usize = 96;
 const MAX_ITEM_DEPTH: usize = 16;
 
-pub(super) fn window_items(payload: &[u8]) -> Result<Vec<u8>> {
+pub(super) fn window_items(payload: &[u8], target: Target) -> Result<Vec<u8>> {
     let mut fields = Fields::new(payload);
     let mut output = Vec::with_capacity(payload.len());
     varint(fields.byte()?.into(), &mut output);
     varint(fields.int()?, &mut output);
-    slots(&mut fields, &mut output, 0)?;
-    slot(&mut fields, &mut output, 0)?;
+    slots(&mut fields, &mut output, 0, target)?;
+    slot(&mut fields, &mut output, 0, target)?;
     fields.finish()?;
     Ok(output)
 }
 
-pub(super) fn window_slot(payload: &[u8], normal_id: u8) -> Result<(u8, Vec<u8>)> {
+pub(super) fn window_slot(payload: &[u8], normal_id: u8, target: Target) -> Result<(u8, Vec<u8>)> {
     let mut fields = Fields::new(payload);
     let window = fields.byte()? as i8;
     let state = fields.int()?;
@@ -39,19 +39,19 @@ pub(super) fn window_slot(payload: &[u8], normal_id: u8) -> Result<(u8, Vec<u8>)
             normal_id
         }
     };
-    slot(&mut fields, &mut output, 0)?;
+    slot(&mut fields, &mut output, 0, target)?;
     fields.finish()?;
     Ok((id, output))
 }
 
-pub(super) fn equipment(payload: &[u8]) -> Result<Vec<u8>> {
+pub(super) fn equipment(payload: &[u8], target: Target) -> Result<Vec<u8>> {
     let mut fields = Fields::new(payload);
     let mut output = Vec::with_capacity(payload.len());
     varint(fields.int()?, &mut output);
     loop {
         let flags = fields.byte()?;
         output.push(flags);
-        slot(&mut fields, &mut output, 0)?;
+        slot(&mut fields, &mut output, 0, target)?;
         if flags & 128 == 0 {
             break;
         }
@@ -60,7 +60,12 @@ pub(super) fn equipment(payload: &[u8]) -> Result<Vec<u8>> {
     Ok(output)
 }
 
-pub(super) fn slots(fields: &mut Fields<'_>, output: &mut Vec<u8>, depth: usize) -> Result<()> {
+pub(super) fn slots(
+    fields: &mut Fields<'_>,
+    output: &mut Vec<u8>,
+    depth: usize,
+    target: Target,
+) -> Result<()> {
     let count = fields.int()?;
     ensure!(
         count <= MAX_SLOTS && count <= fields.rest().len(),
@@ -68,12 +73,17 @@ pub(super) fn slots(fields: &mut Fields<'_>, output: &mut Vec<u8>, depth: usize)
     );
     varint(count, output);
     for _ in 0..count {
-        slot(fields, output, depth)?;
+        slot(fields, output, depth, target)?;
     }
     Ok(())
 }
 
-pub(super) fn slot(fields: &mut Fields<'_>, output: &mut Vec<u8>, depth: usize) -> Result<()> {
+pub(super) fn slot(
+    fields: &mut Fields<'_>,
+    output: &mut Vec<u8>,
+    depth: usize,
+    target: Target,
+) -> Result<()> {
     ensure!(depth < MAX_ITEM_DEPTH, "Nested item limit exceeded");
     let count = fields.int()?;
     ensure!(count <= i32::MAX as usize, "Invalid stack count");
@@ -81,7 +91,7 @@ pub(super) fn slot(fields: &mut Fields<'_>, output: &mut Vec<u8>, depth: usize) 
     if count == 0 {
         return Ok(());
     }
-    item_id(fields, output)?;
+    item_id(fields, output, target)?;
     let added = fields.int()?;
     let removed = fields.int()?;
     ensure!(
@@ -90,13 +100,14 @@ pub(super) fn slot(fields: &mut Fields<'_>, output: &mut Vec<u8>, depth: usize) 
     );
     let mut patch = item_components::Patch::default();
     for _ in 0..added {
-        item_components::rewrite(fields, &mut patch, depth + 1)?;
+        item_components::rewrite(fields, &mut patch, depth + 1, target)?;
     }
     item_components::finish(fields, patch, removed, output)
 }
 
-pub(super) fn item_id(fields: &mut Fields<'_>, output: &mut Vec<u8>) -> Result<()> {
-    let mapped = registry_id(Registry::Item, Flow::Clientbound, fields.int()?)
+pub(super) fn item_id(fields: &mut Fields<'_>, output: &mut Vec<u8>, target: Target) -> Result<()> {
+    let mapped = target
+        .registry_id(Registry::Item, Flow::Clientbound, fields.int()?)
         .context("Unknown legacy item")?;
     varint(mapped, output);
     Ok(())

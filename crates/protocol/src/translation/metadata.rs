@@ -1,8 +1,13 @@
-use super::{Flow, Registry, inventory, nbt, particles, registry_id};
+use super::{Flow, Registry, Target, inventory, nbt, particles};
 use crate::packet::{Fields, varint};
 use anyhow::{Context, Result, bail, ensure};
 
-pub(super) fn values(fields: &mut Fields<'_>, indices: &[i8], output: &mut Vec<u8>) -> Result<()> {
+pub(super) fn values(
+    fields: &mut Fields<'_>,
+    indices: &[i8],
+    output: &mut Vec<u8>,
+    target: Target,
+) -> Result<()> {
     loop {
         let index = fields.byte()?;
         if index == 0xff {
@@ -11,7 +16,7 @@ pub(super) fn values(fields: &mut Fields<'_>, indices: &[i8], output: &mut Vec<u
         }
         let kind = fields.int()?;
         if let Some(-1) = indices.get(usize::from(index)) {
-            value(kind, fields, &mut Vec::new())?;
+            value(kind, fields, &mut Vec::new(), target)?;
             continue;
         }
         output.push(
@@ -29,12 +34,12 @@ pub(super) fn values(fields: &mut Fields<'_>, indices: &[i8], output: &mut Vec<u
             },
             output,
         );
-        value(kind, fields, output)?;
+        value(kind, fields, output, target)?;
     }
     Ok(())
 }
 
-fn value(kind: usize, fields: &mut Fields<'_>, output: &mut Vec<u8>) -> Result<()> {
+fn value(kind: usize, fields: &mut Fields<'_>, output: &mut Vec<u8>, target: Target) -> Result<()> {
     match kind {
         0 | 8 => output.push(fields.byte()?),
         1 | 12 | 20..=22 | 24 | 27 | 28 => varint(fields.int()?, output),
@@ -59,7 +64,7 @@ fn value(kind: usize, fields: &mut Fields<'_>, output: &mut Vec<u8>) -> Result<(
                 }
             }
         }
-        7 => inventory::slot(fields, output, 0)?,
+        7 => inventory::slot(fields, output, 0, target)?,
         9 | 29 => output.extend_from_slice(fields.take(12)?),
         10 => output.extend_from_slice(fields.take(8)?),
         14 | 15 => {
@@ -68,13 +73,14 @@ fn value(kind: usize, fields: &mut Fields<'_>, output: &mut Vec<u8>) -> Result<(
                 0
             } else {
                 let offset = usize::from(kind == 15);
-                registry_id(Registry::BlockState, Flow::Clientbound, id - offset)
+                target
+                    .registry_id(Registry::BlockState, Flow::Clientbound, id - offset)
                     .context("Unknown metadata block state")?
                     + offset
             };
             varint(mapped, output);
         }
-        17 => particles::particle(fields, output)?,
+        17 => particles::particle(fields, output, target)?,
         18 => {
             let count = fields.int()?;
             ensure!(
@@ -83,7 +89,7 @@ fn value(kind: usize, fields: &mut Fields<'_>, output: &mut Vec<u8>) -> Result<(
             );
             varint(count, output);
             for _ in 0..count {
-                particles::particle(fields, output)?;
+                particles::particle(fields, output, target)?;
             }
         }
         19 => {

@@ -2,7 +2,7 @@ use super::{inventory, nbt};
 use crate::packet::{Fields, varint};
 use anyhow::{Result, bail, ensure};
 
-pub(super) fn advancements(payload: &[u8]) -> Result<Vec<u8>> {
+pub(super) fn advancements(payload: &[u8], target: super::Target) -> Result<Vec<u8>> {
     let mut fields = Fields::new(payload);
     let mut output = vec![boolean(&mut fields)?];
     let count = fields.int()?;
@@ -20,7 +20,7 @@ pub(super) fn advancements(payload: &[u8]) -> Result<Vec<u8>> {
         if display != 0 {
             output.extend_from_slice(nbt::anonymous(&mut fields)?);
             output.extend_from_slice(nbt::anonymous(&mut fields)?);
-            inventory::slot(&mut fields, &mut output, 0)?;
+            inventory::slot(&mut fields, &mut output, 0, target)?;
             varint(fields.int()?, &mut output);
             let flags = fields.take(4)?;
             output.extend_from_slice(flags);

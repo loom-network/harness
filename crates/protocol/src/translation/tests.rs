@@ -1,4 +1,5 @@
-use super::{Encoding, Flow, Phase, Registry, identify, registry_id, translate};
+use super::{Encoding, Flow, Phase, Registry, Target, identify, registry_id, translate};
+use crate::packet::{Fields, varint};
 
 #[test]
 fn packet_identity_depends_on_phase_and_direction() -> anyhow::Result<()> {
@@ -125,6 +126,31 @@ fn translates_command_argument_types_without_changing_the_graph() -> anyhow::Res
     assert_eq!(
         translate(Phase::Play, Flow::Clientbound, &tree)?,
         Some(modern)
+    );
+    Ok(())
+}
+
+#[test]
+fn applies_the_next_registry_transition_to_window_items() -> anyhow::Result<()> {
+    let mut frame = vec![0x13, 0, 1, 1, 1];
+    varint(1328, &mut frame); // 1.21.1 trial key.
+    frame.extend([0, 0, 0]);
+    for (target, item) in [(Target::Java1216, 1411), (Target::Java1218, 1412)] {
+        let translated = target
+            .translate(Phase::Play, Flow::Clientbound, &frame)?
+            .expect("window contents");
+        let mut fields = Fields::new(&translated);
+        assert_eq!(fields.take(5)?, [0x12, 0, 1, 1, 1]);
+        assert_eq!(fields.int()?, item);
+        assert_eq!(fields.rest(), [0, 0, 0]);
+        assert_eq!(
+            target.registry_id(Registry::Item, Flow::Serverbound, item),
+            Some(1328)
+        );
+    }
+    assert_eq!(
+        Target::Java1218.registry_id(Registry::Item, Flow::Serverbound, 1256),
+        None
     );
     Ok(())
 }

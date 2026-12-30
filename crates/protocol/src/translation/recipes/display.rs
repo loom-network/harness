@@ -1,6 +1,6 @@
 use super::{Entry, RecipeKind, item_display, item_set};
 use crate::packet::varint;
-use crate::translation::{Flow, Registry, registry_id};
+use crate::translation::{Flow, Registry, Target};
 use anyhow::{Context, Result};
 
 impl Entry {
@@ -10,6 +10,7 @@ impl Entry {
         category: usize,
         recipe: RecipeKind,
         notify: bool,
+        target: Target,
     ) -> Result<Self> {
         let mut display = Vec::new();
         let (category, requirements) = match recipe {
@@ -31,7 +32,7 @@ impl Entry {
                     input_display(input, &mut display);
                 }
                 item_display(&output, &mut display);
-                station("crafting_table", &mut display)?;
+                station("crafting_table", &mut display, target)?;
                 (category.min(3), ingredients)
             }
             RecipeKind::Furnace {
@@ -51,7 +52,7 @@ impl Entry {
                     2 => ("smoker", 9),
                     _ => ("campfire", 12),
                 };
-                station(station_name, &mut display)?;
+                station(station_name, &mut display, target)?;
                 varint(ticks, &mut display);
                 display.extend(experience);
                 (category, vec![ingredient])
@@ -80,10 +81,11 @@ impl Entry {
     }
 }
 
-fn station(name: &str, output: &mut Vec<u8>) -> Result<()> {
+fn station(name: &str, output: &mut Vec<u8>, target: Target) -> Result<()> {
     let id = crate::registry::item(name)?;
-    let item =
-        registry_id(Registry::Item, Flow::Clientbound, id).context("Missing crafting station")?;
+    let item = target
+        .registry_id(Registry::Item, Flow::Clientbound, id)
+        .context("Missing crafting station")?;
     output.push(2);
     varint(item, output);
     Ok(())

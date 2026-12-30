@@ -1,7 +1,7 @@
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
-const { backend, client, version } = require("./protocol-data.cjs");
+const { backend, client, releases, schema, version } = require("./protocol-data.cjs");
 const { matching, registries } = require("./registry-rules.cjs");
 
 function blockStates(source, target) {
@@ -36,14 +36,29 @@ function generate(name, pairs) {
 }
 
 const output = path.resolve(__dirname, "../../crates/protocol/src/translation/registries");
-for (const [direction, source, target] of [
-  ["clientbound", backend, client],
-  ["serverbound", client, backend],
-]) {
-  const constants = Object.entries(registries).map(([name, registry]) =>
-    generate(name, matching(source[registry], target[registry]).map(([from, to]) => [from.id, to.id])));
-  constants.push(generate("BLOCK_STATES", blockStates(source, target)));
-  const header = `// Generated from minecraft-data ${version}. Do not edit by hand.\n` +
-    `// Regenerate with node tools/protocol/generate-registry-tables.cjs.\n\nuse super::Range;\n\n`;
-  fs.writeFileSync(path.join(output, direction + ".rs"), header + constants.join("\n"));
+const header = `// Generated from minecraft-data ${version}. Do not edit by hand.\n` +
+  `// Regenerate with node tools/protocol/generate-registry-tables.cjs.\n\nuse super::Range;\n\n`;
+
+function edge(source, target, prefix = "", layout = registries) {
+  for (const [direction, from, to] of [
+    ["clientbound", source, target],
+    ["serverbound", target, source],
+  ]) {
+    const constants = Object.entries(layout).map(([name, registry]) =>
+      generate(name, matching(from[registry], to[registry]).map(([a, b]) => [a.id, b.id])));
+    if (layout.BLOCKS) constants.push(generate("BLOCK_STATES", blockStates(from, to)));
+    fs.writeFileSync(path.join(output, prefix + direction + ".rs"), header + constants.join("\n"));
+  }
 }
+
+edge(backend, client);
+
+const next = schema(releases.find(release => release.protocol === 772));
+assert.deepEqual(next.protocol, client.protocol, "Protocol 772 needs packet layout conversions");
+for (const key of ["BLOCKS", "ENTITIES", "EFFECTS", "PARTICLES"]) {
+  const namesAndIds = data => data[registries[key]].map(({ name, id }) =>
+    [key === "EFFECTS" && name === "BadLuck" ? "Unluck" : name, id]);
+  assert.deepEqual(namesAndIds(client), namesAndIds(next), `${key} needs ID remapping`);
+}
+assert.deepEqual(ranges(blockStates(client, next)), [[0, client.blocksArray.at(-1).maxStateId, 0]]);
+edge(client, next, "java1218_", { ITEMS: registries.ITEMS, SOUNDS: registries.SOUNDS });

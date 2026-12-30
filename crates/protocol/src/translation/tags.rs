@@ -1,8 +1,8 @@
-use super::{Flow, Registry, registry_id};
+use super::{Flow, Registry, Target};
 use crate::packet::{Fields, string, varint};
 use anyhow::{Result, ensure};
 
-pub(super) fn rewrite(payload: &[u8]) -> Result<Option<Vec<u8>>> {
+pub(super) fn rewrite(payload: &[u8], target: Target) -> Result<Option<Vec<u8>>> {
     let mut fields = Fields::new(payload);
     let registries = fields.int()?;
     ensure!(
@@ -33,7 +33,7 @@ pub(super) fn rewrite(payload: &[u8]) -> Result<Option<Vec<u8>>> {
                 let mut ids = Vec::with_capacity(entries);
                 for _ in 0..entries {
                     let id = fields.int()?;
-                    let mapped = registry_id(registry, Flow::Clientbound, id);
+                    let mapped = target.registry_id(registry, Flow::Clientbound, id);
                     changed |= mapped != Some(id);
                     ids.extend(mapped);
                 }

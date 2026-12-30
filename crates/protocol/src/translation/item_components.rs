@@ -1,4 +1,4 @@
-use super::{inventory, nbt};
+use super::{Target, inventory, nbt};
 use crate::packet::{Fields, varint};
 use anyhow::{Result, bail, ensure};
 
@@ -73,16 +73,21 @@ pub(super) struct Patch {
     hidden: Vec<u8>,
 }
 
-pub(super) fn rewrite(fields: &mut Fields<'_>, patch: &mut Patch, depth: usize) -> Result<()> {
+pub(super) fn rewrite(
+    fields: &mut Fields<'_>,
+    patch: &mut Patch,
+    depth: usize,
+    target: Target,
+) -> Result<()> {
     let legacy = fields.int()?;
     let modern = mapped(legacy)?;
     match (legacy, modern) {
         (14, None) => patch.hidden.extend(ADDITIONAL_TOOLTIP_COMPONENTS),
         (15, None) => patch.hide_all = true,
-        (_, Some(target)) => {
+        (_, Some(component)) => {
             patch.count += 1;
-            patch.bytes.push(target);
-            payload(legacy, target, fields, patch, depth)?;
+            patch.bytes.push(component);
+            payload(legacy, component, fields, patch, depth, target)?;
         }
         _ => bail!("No equivalent for item component {legacy}"),
     }
@@ -128,6 +133,7 @@ fn payload(
     fields: &mut Fields<'_>,
     patch: &mut Patch,
     depth: usize,
+    target: Target,
 ) -> Result<()> {
     let bytes = &mut patch.bytes;
     match legacy {
@@ -171,7 +177,7 @@ fn payload(
                 tooltip(fields, modern, &mut patch.hidden)?;
             }
         }
-        29 | 30 | 52 => inventory::slots(fields, bytes, depth)?,
+        29 | 30 | 52 => inventory::slots(fields, bytes, depth, target)?,
         33 | 34 => book(fields, bytes, legacy == 34)?,
         47 => profile(fields, bytes)?,
         48 => bytes.extend_from_slice(encoded_string(fields)?),
@@ -179,7 +185,7 @@ fn payload(
             let count = bounded_count(fields)?;
             varint(count, bytes);
             for _ in 0..count {
-                inventory::item_id(fields, bytes)?;
+                inventory::item_id(fields, bytes, target)?;
             }
         }
         53 => {

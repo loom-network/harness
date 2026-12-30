@@ -16,13 +16,16 @@ pass. Clients with native dialogs also need exactly one submit or cancel
 callback. Generated packet IDs and registry maps are inputs to those
 checks.
 
-Protocol 767 is enabled by default. To test the 1.21.6 bridge on a local
-fixture, set `experimental_protocols = [771]` in the proxy configuration.
+Protocol 767 is enabled by default. A local fixture can opt into
+`experimental_protocols = [771, 772]` for 1.21.6 through 1.21.8. The 772
+transition shares the 771 packet layouts and applies its own registry maps
+for shifted item and sound IDs.
 Run `node tools/integration/protocol-bridge.cjs` with a local Harness build
-and the Loom stress dependencies installed. It exercises both client
+and the Loom stress dependencies installed. It exercises these client
 protocols against two Loom backends, including world entry, command tree
 delivery, switching, native dialog submission and cancellation, and the
-legacy form menu. The opt-in does not qualify untested gameplay paths.
+1.21.1 form menu. Backend inventory clicks and signed chat still need
+compatibility work before the bridge can become a default.
 
 Run `node tools/protocol/report-release-coverage.cjs` from the repository
 root to compare adjacent packet schemas and registries. The current schema

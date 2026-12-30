@@ -122,6 +122,9 @@ pub(super) fn utf(value: &str, packet: &mut Vec<u8>) {
 pub(super) fn rewrite(payload: &[u8]) -> Result<Option<Vec<u8>>> {
     let mut fields = Fields::new(payload);
     let name = fields.string(32767)?;
+    if name == "minecraft:damage_type" {
+        return damage_types(fields);
+    }
     let entry = match name {
         "minecraft:wolf_variant" => wolf_assets,
         "minecraft:worldgen/biome" => registry_nbt::biome,
@@ -147,6 +150,53 @@ pub(super) fn rewrite(payload: &[u8]) -> Result<Option<Vec<u8>>> {
         }
     }
     fields.finish()?;
+    Ok(Some(output))
+}
+
+fn damage_types(mut fields: Fields<'_>) -> Result<Option<Vec<u8>>> {
+    let count = fields.int()?;
+    let entries = fields.rest();
+    ensure!(count <= entries.len() / 2, "Invalid damage type count");
+    let additions = ["minecraft:ender_pearl", "minecraft:mace_smash"];
+    let mut missing = [true; 2];
+    for _ in 0..count {
+        let key = fields.string(32767)?;
+        if let Some(index) = additions.iter().position(|&addition| addition == key) {
+            missing[index] = false;
+        }
+        match fields.byte()? {
+            0 => {}
+            1 => {
+                nbt::anonymous(&mut fields)?;
+            }
+            _ => anyhow::bail!("Invalid damage type presence flag"),
+        }
+    }
+    fields.finish()?;
+    let extra = missing.into_iter().filter(|missing| *missing).count();
+    if extra == 0 {
+        return Ok(None);
+    }
+    let mut output = Vec::with_capacity(entries.len() + 256);
+    string("minecraft:damage_type", &mut output);
+    varint(count + extra, &mut output);
+    output.extend_from_slice(entries);
+    for (index, key) in additions.into_iter().enumerate() {
+        if !missing[index] {
+            continue;
+        }
+        entry(key, &mut output);
+        tagged_string("scaling", "when_caused_by_living_non_player", &mut output);
+        if index == 0 {
+            tagged_string("death_message_type", "fall_variants", &mut output);
+            tagged_string("message_id", "fall", &mut output);
+            tagged_float("exhaustion", 0.0, &mut output);
+        } else {
+            tagged_string("message_id", "mace_smash", &mut output);
+            tagged_float("exhaustion", 0.1, &mut output);
+        }
+        output.push(0);
+    }
     Ok(Some(output))
 }
 

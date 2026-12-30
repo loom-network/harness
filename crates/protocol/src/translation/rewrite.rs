@@ -1,7 +1,7 @@
 use super::presentation;
 use super::{
-    Flow, Phase, Registry, commands, entity, inventory, particles, registry_id, registry_packets,
-    tags, world,
+    Flow, Phase, Registry, Target, commands, entity, inventory, particles, registry_packets, tags,
+    world,
 };
 use crate::packet::{Fields, varint};
 use anyhow::{Context, Result, bail, ensure};
@@ -12,6 +12,7 @@ pub(super) fn same_layout<'a>(
     flow: Flow,
     name: &str,
     payload: &'a [u8],
+    target: Target,
 ) -> Result<Cow<'a, [u8]>> {
     let (size, registry) = match (phase, flow, name) {
         (Phase::Configuration, Flow::Clientbound, "registry_data") => {
@@ -20,7 +21,7 @@ pub(super) fn same_layout<'a>(
             );
         }
         (Phase::Configuration | Phase::Play, Flow::Clientbound, "tags") => {
-            return Ok(tags::rewrite(payload)?.map_or(Cow::Borrowed(payload), Cow::Owned));
+            return Ok(tags::rewrite(payload, target)?.map_or(Cow::Borrowed(payload), Cow::Owned));
         }
         (Phase::Play, Flow::Clientbound, "block_change") => (8, Registry::BlockState),
         (Phase::Play, Flow::Clientbound, "block_action") => (10, Registry::Block),
@@ -33,7 +34,9 @@ pub(super) fn same_layout<'a>(
     let position = fields.take(size)?;
     let id = fields.int()?;
     fields.finish()?;
-    let translated = registry_id(registry, flow, id).context("Unknown backend block ID")?;
+    let translated = target
+        .registry_id(registry, flow, id)
+        .context("Unknown backend block ID")?;
     let mut output = position.to_vec();
     varint(translated, &mut output);
     Ok(Cow::Owned(output))
@@ -44,6 +47,7 @@ pub(super) fn body<'a>(
     flow: Flow,
     name: &str,
     payload: &'a [u8],
+    target: Target,
 ) -> Result<Cow<'a, [u8]>> {
     match (phase, flow, name) {
         (Phase::Login, Flow::Clientbound, "success") => {
@@ -131,23 +135,26 @@ pub(super) fn body<'a>(
         (Phase::Play, Flow::Clientbound, "position") => world::position(payload).map(Cow::Owned),
         (Phase::Play, Flow::Clientbound, "map_chunk") => world::chunk(payload).map(Cow::Owned),
         (Phase::Play, Flow::Clientbound, "world_particles") => {
-            particles::world(payload).map(Cow::Owned)
+            particles::world(payload, target).map(Cow::Owned)
         }
         (Phase::Play, Flow::Clientbound, "entity_update_attributes") => {
             entity::attributes(payload).map(Cow::Owned)
         }
         (Phase::Play, Flow::Clientbound, "advancements") => {
-            presentation::advancements(payload).map(Cow::Owned)
+            presentation::advancements(payload, target).map(Cow::Owned)
         }
         (Phase::Play, Flow::Clientbound, "teams") => presentation::team(payload).map(Cow::Owned),
         (Phase::Play, Flow::Clientbound, "declare_commands") => {
             commands::rewrite(payload).map(Cow::Owned)
         }
         (Phase::Play, Flow::Clientbound, "window_items") => {
-            inventory::window_items(payload).map(Cow::Owned)
+            inventory::window_items(payload, target).map(Cow::Owned)
         }
         (Phase::Play, Flow::Clientbound, "entity_equipment") => {
-            inventory::equipment(payload).map(Cow::Owned)
+            inventory::equipment(payload, target).map(Cow::Owned)
+        }
+        (Phase::Play, Flow::Clientbound, "sound_effect" | "entity_sound_effect") => {
+            sound(payload, target)
         }
         (
             Phase::Play,
@@ -162,6 +169,21 @@ pub(super) fn body<'a>(
         }
         _ => bail!("Missing {phase:?} {flow:?} conversion for {name}"),
     }
+}
+
+fn sound(payload: &[u8], target: Target) -> Result<Cow<'_, [u8]>> {
+    let mut fields = Fields::new(payload);
+    let id = fields.int()?;
+    if id == 0 {
+        return Ok(Cow::Borrowed(payload)); // An inline identifier is already version independent.
+    }
+    let mapped = target
+        .registry_id(Registry::Sound, Flow::Clientbound, id)
+        .context("Unknown backend sound ID")?;
+    let mut output = Vec::with_capacity(payload.len() + 1);
+    varint(mapped, &mut output);
+    output.extend_from_slice(fields.rest());
+    Ok(Cow::Owned(output))
 }
 
 fn clientbound_container(payload: &[u8]) -> Result<Vec<u8>> {

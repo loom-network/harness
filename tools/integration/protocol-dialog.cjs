@@ -70,7 +70,7 @@ async function nativeDialog(client) {
   return data;
 }
 
-async function verifyModern(client) {
+async function verifyModern(client, version, count) {
   const dialog = await nativeDialog(client);
   const id = dialog.yes.action.id;
   assert.match(id, /^harness:submit\/[\da-f-]+$/);
@@ -87,8 +87,8 @@ async function verifyModern(client) {
   client.write("custom_click_action", { id: nextDialog.no.action.id });
   await reply;
   client.write("custom_click_action", { id: nextDialog.no.action.id });
-  await command(client, "bridgecounts", "Bridge counts: 1 submitted, 1 cancelled");
-  console.log("1.21.6 native form submitted and cancelled exactly once");
+  await command(client, "bridgecounts", `Bridge counts: ${count} submitted, ${count} cancelled`);
+  console.log(`${version} native form submitted and cancelled exactly once`);
 }
 
 async function verifyLegacy(client) {

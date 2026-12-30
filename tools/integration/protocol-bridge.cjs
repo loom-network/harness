@@ -8,13 +8,13 @@ const {
 const { relay } = require("./recovery/relay.cjs");
 const { install, verifyModern, verifyLegacy } = require("./protocol-dialog.cjs");
 
-function connectModern() {
+function connectModern(version) {
   const client = mc.createClient({
     host,
     port: proxyPort,
-    version: "1.21.6",
+    version,
     auth: "offline",
-    username: "ModernBridge",
+    username: "Bridge" + version.replaceAll(".", ""),
   });
   client.on("error", error => console.error(error));
   client.on("disconnect", packet => console.error("Login disconnect", packet.reason));
@@ -58,15 +58,15 @@ function entered(client, server) {
   ]);
 }
 
-async function modern() {
-  const client = connectModern();
+async function modern(version, expectedCallbacks) {
+  const client = connectModern(version);
   try {
     await entered(client, "hub");
     const transfer = entered(client, "survival");
     client.write("chat_command", { command: "server survival" });
     await transfer;
-    console.log("1.21.6 entered both 1.21.1 Loom worlds and received their command trees");
-    await verifyModern(client);
+    console.log(`${version} entered both 1.21.1 Loom worlds and received their command trees`);
+    await verifyModern(client, version, expectedCallbacks);
   } finally {
     client.end();
   }
@@ -90,7 +90,7 @@ async function run() {
   const fixture = createFixture();
   install(fixture.root);
   const config = fs.readFileSync(fixture.file, "utf8");
-  fs.writeFileSync(fixture.file, "experimental_protocols = [771]\n" + config);
+  fs.writeFileSync(fixture.file, "experimental_protocols = [771, 772]\n" + config);
   const relays = [];
   let proxy;
   try {
@@ -101,9 +101,12 @@ async function run() {
     await Promise.all(Object.values(fixture.servers).map(server => ready(server)));
     proxy = await serveProxy(fixture.file, fixture.env);
     proxy.stderr.setEncoding("utf8").on("data", data => process.stderr.write(data));
-    const pong = await mc.ping({ host, port: proxyPort, version: "1.21.6" });
-    assert.equal(pong.version.protocol, 771);
-    await modern();
+    let callbacks = 0;
+    for (const [version, protocol] of [["1.21.6", 771], ["1.21.8", 772]]) {
+      const pong = await mc.ping({ host, port: proxyPort, version });
+      assert.equal(pong.version.protocol, protocol);
+      await modern(version, ++callbacks);
+    }
     await legacy();
   } finally {
     if (proxy) await crash(proxy);

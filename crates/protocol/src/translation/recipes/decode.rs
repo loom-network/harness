@@ -1,6 +1,6 @@
 use super::{Book, Entry, Input, RecipeKind, item_display, item_set, published_item};
 use crate::packet::{Fields, string, varint};
-use crate::translation::inventory;
+use crate::translation::{Target, inventory};
 use anyhow::{Result, bail, ensure};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -14,7 +14,7 @@ const INPUT_KEYS: [&str; 7] = [
     "smithing_addition",
 ];
 
-pub(super) fn decode(data: &[u8]) -> Result<(Book, Vec<u8>)> {
+pub(super) fn decode(data: &[u8], target: Target) -> Result<(Book, Vec<u8>)> {
     let mut fields = Fields::new(data);
     let count = super::count(&mut fields, 16384)?;
     let mut book = Book::default();
@@ -35,14 +35,14 @@ pub(super) fn decode(data: &[u8]) -> Result<(Book, Vec<u8>)> {
                 };
                 let category = fields.int()?;
                 let (recipe, notify) = if kind <= 1 {
-                    craft(&mut fields, kind)?
+                    craft(&mut fields, kind, target)?
                 } else {
-                    let ingredient = read_input(&mut fields)?;
+                    let ingredient = read_input(&mut fields, target)?;
                     inputs
                         .entry(INPUT_KEYS[kind - 15])
                         .or_default()
                         .extend(ingredient.iter().copied());
-                    let output = item(&mut fields)?;
+                    let output = item(&mut fields, target)?;
                     let experience = fields.take(4)?.try_into()?;
                     let ticks = fields.int()?;
                     (
@@ -56,7 +56,7 @@ pub(super) fn decode(data: &[u8]) -> Result<(Book, Vec<u8>)> {
                         true,
                     )
                 };
-                let entry = Entry::new(name, group_id, category, recipe, notify)?;
+                let entry = Entry::new(name, group_id, category, recipe, notify, target)?;
                 book.insert(entry)?;
             }
             2..=14 | 22 => {
@@ -65,8 +65,8 @@ pub(super) fn decode(data: &[u8]) -> Result<(Book, Vec<u8>)> {
             }
             19 => {
                 fields.string(32767)?;
-                let ingredient = read_input(&mut fields)?;
-                let output = item(&mut fields)?;
+                let ingredient = read_input(&mut fields, target)?;
+                let output = item(&mut fields, target)?;
                 stones.push((name, ingredient, output));
             }
             20 | 21 => {
@@ -74,10 +74,10 @@ pub(super) fn decode(data: &[u8]) -> Result<(Book, Vec<u8>)> {
                     inputs
                         .entry(key)
                         .or_default()
-                        .extend(read_input(&mut fields)?);
+                        .extend(read_input(&mut fields, target)?);
                 }
                 if kind == 20 {
-                    item(&mut fields)?;
+                    item(&mut fields, target)?;
                 }
             }
             _ => bail!("Unsupported 1.21.1 recipe serializer {kind}"),
@@ -102,7 +102,7 @@ pub(super) fn decode(data: &[u8]) -> Result<(Book, Vec<u8>)> {
     Ok((book, update))
 }
 
-fn craft(fields: &mut Fields<'_>, kind: usize) -> Result<(RecipeKind, bool)> {
+fn craft(fields: &mut Fields<'_>, kind: usize, target: Target) -> Result<(RecipeKind, bool)> {
     let (width, height, count) = if kind == 0 {
         let width = fields.int()?;
         let height = fields.int()?;
@@ -115,9 +115,9 @@ fn craft(fields: &mut Fields<'_>, kind: usize) -> Result<(RecipeKind, bool)> {
         (0, 0, super::count(fields, 9)?)
     };
     let ingredients = (0..count)
-        .map(|_| read_input(fields))
+        .map(|_| read_input(fields, target))
         .collect::<Result<Vec<_>>>()?;
-    let output = item(fields)?;
+    let output = item(fields, target)?;
     let notify = kind != 0 || super::boolean(fields)?;
     Ok((
         RecipeKind::Craft {
@@ -130,17 +130,17 @@ fn craft(fields: &mut Fields<'_>, kind: usize) -> Result<(RecipeKind, bool)> {
     ))
 }
 
-fn item(fields: &mut Fields<'_>) -> Result<Vec<u8>> {
+fn item(fields: &mut Fields<'_>, target: Target) -> Result<Vec<u8>> {
     let mut output = Vec::new();
-    inventory::slot(fields, &mut output, 0)?;
+    inventory::slot(fields, &mut output, 0, target)?;
     Ok(output)
 }
 
-fn read_input(fields: &mut Fields<'_>) -> Result<Input> {
+fn read_input(fields: &mut Fields<'_>, target: Target) -> Result<Input> {
     let count = super::count(fields, 4096)?;
     let mut ids = Vec::with_capacity(count);
     for _ in 0..count {
-        if let Some(id) = published_item(&item(fields)?)? {
+        if let Some(id) = published_item(&item(fields, target)?)? {
             ids.push(id);
         }
     }

@@ -1,24 +1,30 @@
-use super::{Flow, Registry, inventory, registry_id};
+use super::{Flow, Registry, Target, inventory};
 use crate::packet::{Fields, varint};
 use anyhow::{Context, Result, bail, ensure};
 
-pub(super) fn world(payload: &[u8]) -> Result<Vec<u8>> {
+pub(super) fn world(payload: &[u8], target: Target) -> Result<Vec<u8>> {
     let mut fields = Fields::new(payload);
     let mut output = vec![fields.byte()?, 0];
     output.extend_from_slice(fields.take(44)?);
-    particle(&mut fields, &mut output)?;
+    particle(&mut fields, &mut output, target)?;
     fields.finish()?;
     Ok(output)
 }
 
-pub(super) fn particle(fields: &mut Fields<'_>, output: &mut Vec<u8>) -> Result<()> {
+pub(super) fn particle(
+    fields: &mut Fields<'_>,
+    output: &mut Vec<u8>,
+    target: Target,
+) -> Result<()> {
     let original = fields.int()?;
-    let id =
-        registry_id(Registry::Particle, Flow::Clientbound, original).context("Unknown particle")?;
+    let id = target
+        .registry_id(Registry::Particle, Flow::Clientbound, original)
+        .context("Unknown particle")?;
     varint(id, output);
     match original {
         1 | 2 | 28 | 105 => {
-            let id = registry_id(Registry::BlockState, Flow::Clientbound, fields.int()?)
+            let id = target
+                .registry_id(Registry::BlockState, Flow::Clientbound, fields.int()?)
                 .context("Unknown particle block state")?;
             varint(id, output);
         }
@@ -32,7 +38,7 @@ pub(super) fn particle(fields: &mut Fields<'_>, output: &mut Vec<u8>) -> Result<
             output.extend_from_slice(scale);
         }
         20 | 35 => output.extend_from_slice(fields.take(4)?),
-        44 => inventory::slot(fields, output, 0)?,
+        44 => inventory::slot(fields, output, 0, target)?,
         45 => {
             let source = fields.int()?;
             varint(source, output);

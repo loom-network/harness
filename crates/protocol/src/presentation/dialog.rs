@@ -10,7 +10,9 @@ use harness_ui::{
 };
 use uuid::Uuid;
 
-const PROTOCOL: u32 = 771;
+const fn supports_dialogs(protocol: u32) -> bool {
+    matches!(protocol, 771 | 772)
+}
 
 fn label(key: &str, text: &Text, packet: &mut Vec<u8>) -> Result<()> {
     let mut data = Vec::new();
@@ -78,7 +80,7 @@ fn action(key: &str, label: &str, kind: &str, id: &str, packet: &mut Vec<u8>) ->
 /// Inline dialog registry entry for the 1.21.6 client. Conditional fields need a staged renderer.
 pub fn dialog(protocol: u32, form: &Form, token: Uuid) -> Result<Option<Vec<u8>>> {
     form.validate()?;
-    if protocol != PROTOCOL
+    if !supports_dialogs(protocol)
         || form.fields.iter().any(|f| {
             f.when.is_some()
                 || !f
@@ -118,7 +120,7 @@ pub fn dialog(protocol: u32, form: &Form, token: Uuid) -> Result<Option<Vec<u8>>
 }
 
 pub fn clear_dialog(protocol: u32) -> Option<[u8; 2]> {
-    (protocol == PROTOCOL).then_some([0x84, 0x01])
+    supports_dialogs(protocol).then_some([0x84, 0x01])
 }
 
 fn nbt_string<'a>(fields: &mut Fields<'a>) -> Result<&'a str> {
@@ -133,7 +135,7 @@ pub fn dialog_response(
     packet: &[u8],
 ) -> Result<Option<Values>> {
     ensure!(
-        protocol == PROTOCOL && packet.first() == Some(&0x41),
+        supports_dialogs(protocol) && packet.first() == Some(&0x41),
         "Invalid dialog response"
     );
     let mut fields = Fields::new(&packet[1..]);

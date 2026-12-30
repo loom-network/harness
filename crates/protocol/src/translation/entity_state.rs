@@ -1,4 +1,4 @@
-use super::{Flow, Registry, metadata, metadata_indices, registry_id};
+use super::{Flow, Registry, Target, metadata, metadata_indices, registry_id};
 use crate::packet::{Fields, varint};
 use anyhow::{Context, Result, ensure};
 use std::collections::HashMap;
@@ -13,7 +13,7 @@ pub struct Entities {
 }
 
 impl Entities {
-    pub fn clientbound(&mut self, data: &[u8]) -> Result<Option<Vec<u8>>> {
+    pub fn clientbound(&mut self, data: &[u8], target: Target) -> Result<Option<Vec<u8>>> {
         let mut fields = Fields::new(data);
         let action = fields.int()?;
         match action {
@@ -47,7 +47,7 @@ impl Entities {
                     .types
                     .get(&id)
                     .map_or(&[][..], |&kind| metadata_indices::indices(kind));
-                metadata::values(&mut fields, indices, &mut output)?;
+                metadata::values(&mut fields, indices, &mut output, target)?;
                 fields.finish()?;
                 Ok(Some(output))
             }

@@ -2,6 +2,7 @@ mod decode;
 mod display;
 
 use crate::packet::{Fields, string, varint};
+use crate::translation::Target;
 use anyhow::{Context, Result, ensure};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -38,8 +39,8 @@ pub struct Book {
 }
 
 impl Book {
-    pub fn configure(&mut self, payload: &[u8]) -> Result<Vec<u8>> {
-        let (book, update) = decode::decode(payload)?;
+    pub fn configure(&mut self, payload: &[u8], target: Target) -> Result<Vec<u8>> {
+        let (book, update) = decode::decode(payload, target)?;
         *self = book;
         Ok(update)
     }
@@ -176,7 +177,7 @@ mod tests {
         declaration.extend([20, 1, 1, 1, 0, 0, 1, 1, 2, 0, 0, 1, 1, 3, 0, 0, 1, 4, 0, 0]);
 
         let mut book = Book::default();
-        let update = book.configure(&declaration)?;
+        let update = book.configure(&declaration, Target::Java1216)?;
         let mut fields = Fields::new(&update);
         assert_eq!(fields.byte()?, 0x7e);
         assert_eq!(fields.int()?, 3);

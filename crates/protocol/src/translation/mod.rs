@@ -25,7 +25,7 @@ mod world;
 pub use chunk_sections::translate_chunk_sections;
 pub use entity_state::Entities;
 pub use recipes::Book as RecipeBook;
-pub use registries::{Registry, registry_id};
+pub use registries::{Registry, Target, registry_id};
 pub use registry_packets::supplemental_registries;
 
 use crate::packet::{Fields, varint};
@@ -76,11 +76,28 @@ pub fn identify(phase: Phase, flow: Flow, frame: &[u8]) -> Result<(Packet, &[u8]
 }
 
 pub fn translate(phase: Phase, flow: Flow, frame: &[u8]) -> Result<Option<Vec<u8>>> {
-    let (packet, payload) = identify(phase, flow, frame)?;
-    translate_identified(phase, flow, packet, payload)
+    Target::Java1216.translate(phase, flow, frame)
 }
 
-pub fn translate_identified(
+impl Target {
+    pub fn translate(self, phase: Phase, flow: Flow, frame: &[u8]) -> Result<Option<Vec<u8>>> {
+        let (packet, payload) = identify(phase, flow, frame)?;
+        self.translate_identified(phase, flow, packet, payload)
+    }
+
+    pub fn translate_identified(
+        self,
+        phase: Phase,
+        flow: Flow,
+        packet: Packet,
+        payload: &[u8],
+    ) -> Result<Option<Vec<u8>>> {
+        translate_identified(self, phase, flow, packet, payload)
+    }
+}
+
+fn translate_identified(
+    target: Target,
     phase: Phase,
     flow: Flow,
     packet: Packet,
@@ -91,14 +108,20 @@ pub fn translate_identified(
         (Phase::Play, Flow::Clientbound, "set_slot")
     ) && let Encoding::Rewrite(id) = packet.encoding
     {
-        let (target, data) = inventory::window_slot(payload, id)?;
-        let mut output = vec![target];
+        let (packet_id, data) = inventory::window_slot(payload, id, target)?;
+        let mut output = vec![packet_id];
         output.extend(data);
         return Ok(Some(output));
     }
     let (id, translated) = match packet.encoding {
-        Encoding::Same(id) => (id, rewrite::same_layout(phase, flow, packet.name, payload)?),
-        Encoding::Rewrite(id) => (id, rewrite::body(phase, flow, packet.name, payload)?),
+        Encoding::Same(id) => (
+            id,
+            rewrite::same_layout(phase, flow, packet.name, payload, target)?,
+        ),
+        Encoding::Rewrite(id) => (
+            id,
+            rewrite::body(phase, flow, packet.name, payload, target)?,
+        ),
         Encoding::Unmapped
             if matches!(flow, Flow::Serverbound)
                 && matches!(packet.name, "tick_end" | "player_loaded") =>
