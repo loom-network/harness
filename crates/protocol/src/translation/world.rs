@@ -1,4 +1,4 @@
-use super::{nbt, translate_chunk_sections};
+use super::{Target, nbt};
 use crate::packet::{Fields, MAX_PACKET, varint};
 use anyhow::{Result, ensure};
 
@@ -11,16 +11,20 @@ const HEIGHTMAPS: [&[u8]; 6] = [
     b"MOTION_BLOCKING_NO_LEAVES",
 ];
 
-pub(super) fn block_entity_id(legacy: usize) -> Result<usize> {
+fn block_entity_id(legacy: usize, target: Target) -> Result<usize> {
     ensure!(legacy < 44, "Unknown 1.21.1 block entity type {legacy}");
-    Ok(legacy + usize::from(legacy >= 10))
+    Ok(
+        legacy
+            + usize::from(legacy >= 10)
+            + usize::from(target == Target::Java1219 && legacy >= 39),
+    )
 }
 
-pub(super) fn chunk(payload: &[u8]) -> Result<Vec<u8>> {
+pub(super) fn chunk(payload: &[u8], target: Target) -> Result<Vec<u8>> {
     let mut fields = Fields::new(payload);
     let mut output = fields.take(8)?.to_vec();
     heightmaps(&mut fields, &mut output)?;
-    let sections = translate_chunk_sections(fields.blob(MAX_PACKET)?)?;
+    let sections = target.chunk_sections(fields.blob(MAX_PACKET)?)?;
     varint(sections.len(), &mut output);
     output.extend(sections);
     let entities = fields.int()?;
@@ -31,7 +35,7 @@ pub(super) fn chunk(payload: &[u8]) -> Result<Vec<u8>> {
     varint(entities, &mut output);
     for _ in 0..entities {
         output.extend_from_slice(fields.take(3)?);
-        varint(block_entity_id(fields.int()?)?, &mut output);
+        varint(block_entity_id(fields.int()?, target)?, &mut output);
         output.extend_from_slice(nbt::anonymous(&mut fields)?);
     }
     // The four light masks and both light arrays have the same wire layout.
@@ -39,10 +43,10 @@ pub(super) fn chunk(payload: &[u8]) -> Result<Vec<u8>> {
     Ok(output)
 }
 
-pub(super) fn block_entity(payload: &[u8]) -> Result<Vec<u8>> {
+pub(super) fn block_entity(payload: &[u8], target: Target) -> Result<Vec<u8>> {
     let mut fields = Fields::new(payload);
     let mut output = fields.take(8)?.to_vec();
-    varint(block_entity_id(fields.int()?)?, &mut output);
+    varint(block_entity_id(fields.int()?, target)?, &mut output);
     output.extend_from_slice(nbt::anonymous(&mut fields)?);
     fields.finish()?;
     Ok(output)
@@ -77,8 +81,7 @@ fn heightmaps(fields: &mut Fields<'_>, output: &mut Vec<u8>) -> Result<()> {
     Ok(())
 }
 
-pub(super) fn spawn(payload: &[u8], login: bool) -> Result<Vec<u8>> {
-    let mut fields = Fields::new(payload);
+pub(super) fn dimension<'a>(fields: &mut Fields<'a>, login: bool) -> Result<&'a str> {
     if login {
         fields.take(5)?;
         let worlds = fields.int()?;
@@ -92,7 +95,12 @@ pub(super) fn spawn(payload: &[u8], login: bool) -> Result<Vec<u8>> {
         fields.take(3)?;
     }
     fields.int()?;
-    let dimension = fields.string(32767)?;
+    fields.string(32767)
+}
+
+pub(super) fn spawn(payload: &[u8], login: bool) -> Result<Vec<u8>> {
+    let mut fields = Fields::new(payload);
+    let dimension = dimension(&mut fields, login)?;
     fields.take(12)?;
     match fields.byte()? {
         0 => {}

@@ -26,7 +26,7 @@ pub(super) fn same_layout<'a>(
         (Phase::Play, Flow::Clientbound, "block_change") => (8, Registry::BlockState),
         (Phase::Play, Flow::Clientbound, "block_action") => (10, Registry::Block),
         (Phase::Play, Flow::Clientbound, "tile_entity_data") => {
-            return world::block_entity(payload).map(Cow::Owned);
+            return world::block_entity(payload, target).map(Cow::Owned);
         }
         _ => return Ok(Cow::Borrowed(payload)),
     };
@@ -133,7 +133,9 @@ pub(super) fn body<'a>(
         (Phase::Play, Flow::Clientbound, "login") => world::spawn(payload, true).map(Cow::Owned),
         (Phase::Play, Flow::Clientbound, "respawn") => world::spawn(payload, false).map(Cow::Owned),
         (Phase::Play, Flow::Clientbound, "position") => world::position(payload).map(Cow::Owned),
-        (Phase::Play, Flow::Clientbound, "map_chunk") => world::chunk(payload).map(Cow::Owned),
+        (Phase::Play, Flow::Clientbound, "map_chunk") => {
+            world::chunk(payload, target).map(Cow::Owned)
+        }
         (Phase::Play, Flow::Clientbound, "world_particles") => {
             particles::world(payload, target).map(Cow::Owned)
         }

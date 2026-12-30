@@ -9,11 +9,11 @@ const registries = {
   SOUNDS: "soundsArray",
 };
 
-function matching(source, target) {
-  const byName = new Map(target.map(entry => [entry.name, entry]));
+function matching(source, target, key = entry => entry.name) {
+  const byName = new Map(target.map(entry => [key(entry), entry]));
   assert.equal(byName.size, target.length);
   return source.flatMap(entry => {
-    const match = byName.get(entry.name);
+    const match = byName.get(key(entry));
     return match ? [[entry, match]] : [];
   });
 }

@@ -1,6 +1,6 @@
 const fs = require("node:fs");
 const path = require("node:path");
-const { backend, client, version } = require("./protocol-data.cjs");
+const { backend, client, releases, schema, version } = require("./protocol-data.cjs");
 const { packetRules } = require("./packet-rules.cjs");
 
 function generate(name, phase, direction, origin, destination) {
@@ -12,11 +12,20 @@ function generate(name, phase, direction, origin, destination) {
 }
 
 const output = path.resolve(__dirname, "../../crates/protocol/src/translation");
-for (const phase of ["login", "configuration", "play"]) {
-  const content = `// Generated from minecraft-data ${version}. Do not edit by hand.\n` +
-    `// Regenerate with node tools/protocol/generate-packet-tables.cjs.\n\n` +
-    `use super::{Encoding, Packet};\n\n` +
-    generate("CLIENTBOUND", phase, "toClient", backend, client) + "\n" +
-    generate("SERVERBOUND", phase, "toServer", client, backend);
-  fs.writeFileSync(path.join(output, phase + ".rs"), content);
+
+function edge(directory, source, target) {
+  fs.mkdirSync(directory, { recursive: true });
+  for (const phase of ["login", "configuration", "play"]) {
+    const content = `// Generated from minecraft-data ${version}. Do not edit by hand.\n` +
+      `// Regenerate with node tools/protocol/generate-packet-tables.cjs.\n\n` +
+      `use super::{Encoding, Packet};\n\n` +
+      generate("CLIENTBOUND", phase, "toClient", source, target) + "\n" +
+      generate("SERVERBOUND", phase, "toServer", target, source);
+    fs.writeFileSync(path.join(directory, phase + ".rs"), content);
+  }
 }
+
+edge(output, backend, client);
+const java1218 = schema(releases.find(release => release.protocol === 772));
+const java1219 = schema(releases.find(release => release.protocol === 773));
+edge(path.join(output, "java1219"), java1218, java1219);

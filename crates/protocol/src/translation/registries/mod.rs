@@ -1,6 +1,8 @@
 mod clientbound;
 mod java1218_clientbound;
 mod java1218_serverbound;
+mod java1219_clientbound;
+mod java1219_serverbound;
 mod serverbound;
 
 use super::Flow;
@@ -23,30 +25,72 @@ pub enum Target {
     #[default]
     Java1216,
     Java1218,
+    Java1219,
 }
 
 impl Target {
+    pub(super) fn clientbound_entity(self, legacy: usize) -> Option<usize> {
+        // Boat models split into distinct entity types. Potion throws use the splash type.
+        let base = match legacy {
+            10 => 85,
+            17 => 86,
+            82 => 100,
+            _ => return self.registry_id(Registry::Entity, Flow::Clientbound, legacy),
+        };
+        self.java1219_id(Registry::Entity, Flow::Clientbound, base)
+    }
+
     /// Compose the legacy conversion with any registry changes on the newer edge.
     pub fn registry_id(self, registry: Registry, flow: Flow, id: usize) -> Option<usize> {
         match flow {
             Flow::Clientbound => {
                 let modern = registry_id(registry, flow, id)?;
-                self.edge_id(registry, flow, modern)
+                let modern = self.java1218_id(registry, flow, modern)?;
+                self.java1219_id(registry, flow, modern)
             }
             Flow::Serverbound => {
-                let modern = self.edge_id(registry, flow, id)?;
+                let modern = self.java1219_id(registry, flow, id)?;
+                let modern = self.java1218_id(registry, flow, modern)?;
                 registry_id(registry, flow, modern)
             }
         }
     }
 
-    fn edge_id(self, registry: Registry, flow: Flow, id: usize) -> Option<usize> {
-        let ranges = match (self, registry, flow) {
-            (Self::Java1218, Registry::Item, Flow::Clientbound) => java1218_clientbound::ITEMS,
-            (Self::Java1218, Registry::Item, Flow::Serverbound) => java1218_serverbound::ITEMS,
-            (Self::Java1218, Registry::Sound, Flow::Clientbound) => java1218_clientbound::SOUNDS,
-            (Self::Java1218, Registry::Sound, Flow::Serverbound) => java1218_serverbound::SOUNDS,
+    fn java1218_id(self, registry: Registry, flow: Flow, id: usize) -> Option<usize> {
+        if self == Self::Java1216 {
+            return Some(id);
+        }
+        let ranges = match (registry, flow) {
+            (Registry::Item, Flow::Clientbound) => java1218_clientbound::ITEMS,
+            (Registry::Item, Flow::Serverbound) => java1218_serverbound::ITEMS,
+            (Registry::Sound, Flow::Clientbound) => java1218_clientbound::SOUNDS,
+            (Registry::Sound, Flow::Serverbound) => java1218_serverbound::SOUNDS,
             _ => return Some(id),
+        };
+        map(ranges, id)
+    }
+
+    fn java1219_id(self, registry: Registry, flow: Flow, id: usize) -> Option<usize> {
+        if self != Self::Java1219 {
+            return Some(id);
+        }
+        use java1219_clientbound as clientbound;
+        use java1219_serverbound as serverbound;
+        let ranges = match (registry, flow) {
+            (Registry::Block, Flow::Clientbound) => clientbound::BLOCKS,
+            (Registry::Block, Flow::Serverbound) => serverbound::BLOCKS,
+            (Registry::BlockState, Flow::Clientbound) => clientbound::BLOCK_STATES,
+            (Registry::BlockState, Flow::Serverbound) => serverbound::BLOCK_STATES,
+            (Registry::Effect, Flow::Clientbound) => clientbound::EFFECTS,
+            (Registry::Effect, Flow::Serverbound) => serverbound::EFFECTS,
+            (Registry::Entity, Flow::Clientbound) => clientbound::ENTITIES,
+            (Registry::Entity, Flow::Serverbound) => serverbound::ENTITIES,
+            (Registry::Item, Flow::Clientbound) => clientbound::ITEMS,
+            (Registry::Item, Flow::Serverbound) => serverbound::ITEMS,
+            (Registry::Particle, Flow::Clientbound) => clientbound::PARTICLES,
+            (Registry::Particle, Flow::Serverbound) => serverbound::PARTICLES,
+            (Registry::Sound, Flow::Clientbound) => clientbound::SOUNDS,
+            (Registry::Sound, Flow::Serverbound) => serverbound::SOUNDS,
         };
         map(ranges, id)
     }

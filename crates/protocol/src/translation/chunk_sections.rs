@@ -1,4 +1,4 @@
-use super::{Flow, Registry, registry_id};
+use super::{Flow, Registry, Target};
 use crate::packet::{Fields, varint};
 use anyhow::{Context, Result, ensure};
 
@@ -9,22 +9,28 @@ const MAX_SECTIONS: usize = 256;
 /// Converts a column's section payload from the 1.21.1 layout to 1.21.6.
 /// The biome registry order is preserved from backend configuration.
 pub fn translate_chunk_sections(sections: &[u8]) -> Result<Vec<u8>> {
-    let mut input = Fields::new(sections);
-    let mut output = Vec::with_capacity(sections.len());
-    let mut count = 0;
-    while !input.rest().is_empty() {
-        count += 1;
-        ensure!(count <= MAX_SECTIONS, "Too many chunk sections");
-        let non_air = input.take(2)?;
-        ensure!(
-            usize::from(u16::from_be_bytes(non_air.try_into()?)) <= BLOCKS_PER_SECTION,
-            "Invalid block count"
-        );
-        output.extend_from_slice(non_air);
-        palette(&mut input, Palette::Blocks, &mut output)?;
-        palette(&mut input, Palette::Biomes, &mut output)?;
+    Target::Java1216.chunk_sections(sections)
+}
+
+impl Target {
+    pub(super) fn chunk_sections(self, sections: &[u8]) -> Result<Vec<u8>> {
+        let mut input = Fields::new(sections);
+        let mut output = Vec::with_capacity(sections.len());
+        let mut count = 0;
+        while !input.rest().is_empty() {
+            count += 1;
+            ensure!(count <= MAX_SECTIONS, "Too many chunk sections");
+            let non_air = input.take(2)?;
+            ensure!(
+                usize::from(u16::from_be_bytes(non_air.try_into()?)) <= BLOCKS_PER_SECTION,
+                "Invalid block count"
+            );
+            output.extend_from_slice(non_air);
+            palette(&mut input, Palette::Blocks, &mut output, self)?;
+            palette(&mut input, Palette::Biomes, &mut output, self)?;
+        }
+        Ok(output)
     }
-    Ok(output)
 }
 
 #[derive(Clone, Copy)]
@@ -55,21 +61,27 @@ impl Palette {
         }
     }
 
-    fn map_id(self, id: usize) -> Result<usize> {
+    fn map_id(self, id: usize, target: Target) -> Result<usize> {
         match self {
-            Self::Blocks => registry_id(Registry::BlockState, Flow::Clientbound, id)
+            Self::Blocks => target
+                .registry_id(Registry::BlockState, Flow::Clientbound, id)
                 .context("Unknown chunk block state"),
             Self::Biomes => Ok(id),
         }
     }
 }
 
-fn palette(input: &mut Fields<'_>, kind: Palette, output: &mut Vec<u8>) -> Result<()> {
+fn palette(
+    input: &mut Fields<'_>,
+    kind: Palette,
+    output: &mut Vec<u8>,
+    target: Target,
+) -> Result<()> {
     let width = usize::from(input.byte()?);
     ensure!(kind.valid_width(width), "Invalid chunk palette width");
     output.push(width as u8);
     if width == 0 {
-        varint(kind.map_id(input.int()?)?, output);
+        varint(kind.map_id(input.int()?, target)?, output);
         ensure!(input.int()? == 0, "Singleton palette has packed data");
         return Ok(());
     }
@@ -82,7 +94,7 @@ fn palette(input: &mut Fields<'_>, kind: Palette, output: &mut Vec<u8>) -> Resul
         );
         varint(length, output);
         for _ in 0..length {
-            varint(kind.map_id(input.int()?)?, output);
+            varint(kind.map_id(input.int()?, target)?, output);
         }
     }
     let per_word = 64 / width;
@@ -90,14 +102,19 @@ fn palette(input: &mut Fields<'_>, kind: Palette, output: &mut Vec<u8>) -> Resul
     ensure!(input.int()? == words, "Invalid chunk palette word count");
     let packed = input.take(words * 8)?;
     if !local && matches!(kind, Palette::Blocks) {
-        translate_direct_blocks(packed, width, output)?;
+        translate_direct_blocks(packed, width, output, target)?;
     } else {
         output.extend_from_slice(packed);
     }
     Ok(())
 }
 
-fn translate_direct_blocks(packed: &[u8], width: usize, output: &mut Vec<u8>) -> Result<()> {
+fn translate_direct_blocks(
+    packed: &[u8],
+    width: usize,
+    output: &mut Vec<u8>,
+    target: Target,
+) -> Result<()> {
     let per_word = 64 / width;
     let mask = (1u64 << width) - 1;
     let mut blocks_left = BLOCKS_PER_SECTION;
@@ -108,9 +125,9 @@ fn translate_direct_blocks(packed: &[u8], width: usize, output: &mut Vec<u8>) ->
         for offset in 0..count {
             let shift = offset * width;
             let state = ((word >> shift) & mask) as usize;
-            let target = Palette::Blocks.map_id(state)? as u64;
-            ensure!(target <= mask, "Block state exceeds direct palette width");
-            translated |= target << shift;
+            let mapped = Palette::Blocks.map_id(state, target)? as u64;
+            ensure!(mapped <= mask, "Block state exceeds direct palette width");
+            translated |= mapped << shift;
         }
         output.extend_from_slice(&translated.to_be_bytes());
         blocks_left -= count;

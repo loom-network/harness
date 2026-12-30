@@ -30,14 +30,18 @@ const output = path.resolve(__dirname, "../../crates/protocol/src/translation/re
 const header = `// Generated from minecraft-data ${version}. Do not edit by hand.\n` +
   `// Regenerate with node tools/protocol/generate-registry-tables.cjs.\n\nuse super::Range;\n\n`;
 
-function edge(source, target, prefix = "", layout = registries) {
+function edge(source, target, prefix = "", layout = registries, aliases = {}) {
   for (const [direction, from, to] of [
     ["clientbound", source, target],
     ["serverbound", target, source],
   ]) {
-    const constants = Object.entries(layout).map(([name, registry]) =>
-      generate(name, matching(from[registry], to[registry]).map(([a, b]) => [a.id, b.id])));
-    if (layout.BLOCKS) constants.push(generate("BLOCK_STATES", blockStates(from, to)));
+    const effectNames = { BadLuck: "Unluck" };
+    const key = name => entry => (name === "EFFECTS" ? effectNames : aliases[name])?.[entry.name] ?? entry.name;
+    const constants = Object.entries(layout).map(([name, registry]) => {
+      const pairs = matching(from[registry], to[registry], key(name));
+      return generate(name, pairs.map(([a, b]) => [a.id, b.id]));
+    });
+    if (layout.BLOCKS) constants.push(generate("BLOCK_STATES", blockStates(from, to, key("BLOCKS"))));
     fs.writeFileSync(path.join(output, prefix + direction + ".rs"), header + constants.join("\n"));
   }
 }
@@ -53,3 +57,7 @@ for (const key of ["BLOCKS", "ENTITIES", "EFFECTS", "PARTICLES"]) {
 }
 assert.deepEqual(ranges(blockStates(client, next)), [[0, client.blocksArray.at(-1).maxStateId, 0]]);
 edge(client, next, "java1218_", { ITEMS: registries.ITEMS, SOUNDS: registries.SOUNDS });
+
+const java1219 = schema(releases.find(release => release.protocol === 773));
+const chain = { chain: "iron_chain" };
+edge(next, java1219, "java1219_", registries, { ITEMS: chain, BLOCKS: chain });

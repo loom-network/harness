@@ -1,6 +1,8 @@
 use crate::protocol::wire::{Link, Wire};
 use anyhow::Result;
-use harness_protocol::translation::{self, Entities, Flow, Phase, RecipeBook, Target};
+use harness_protocol::translation::{
+    self, ClientboundState, Entities, Flow, Phase, RecipeBook, Target,
+};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) enum ClientProtocol {
@@ -13,6 +15,7 @@ impl ClientProtocol {
         match version {
             771 => Some(Self::Bridged(Target::Java1216)),
             772 => Some(Self::Bridged(Target::Java1218)),
+            773 => Some(Self::Bridged(Target::Java1219)),
             _ => None,
         }
     }
@@ -32,6 +35,7 @@ impl ClientProtocol {
             Self::Java1211 => 767,
             Self::Bridged(Target::Java1216) => 771,
             Self::Bridged(Target::Java1218) => 772,
+            Self::Bridged(Target::Java1219) => 773,
         }
     }
 
@@ -40,6 +44,7 @@ impl ClientProtocol {
             Self::Java1211 => "1.21.1",
             Self::Bridged(Target::Java1216) => "1.21.6",
             Self::Bridged(Target::Java1218) => "1.21.7–1.21.8",
+            Self::Bridged(Target::Java1219) => "1.21.9–1.21.10",
         }
     }
 
@@ -50,6 +55,7 @@ impl ClientProtocol {
         let packet = target
             .translate(Phase::Login, Flow::Clientbound, frame)?
             .ok_or_else(|| anyhow::anyhow!("Missing translated login success"))?;
+        let packet = ClientboundState::default().publish(target, Phase::Login, &packet)?;
         wire.send(&packet).await
     }
 }
@@ -66,6 +72,7 @@ pub(crate) struct ClientLink {
     phase: Phase,
     recipes: RecipeBook,
     entities: Entities,
+    front: ClientboundState,
 }
 
 impl ClientLink {
@@ -76,6 +83,7 @@ impl ClientLink {
             phase: Phase::Login,
             recipes: RecipeBook::default(),
             entities: Entities::default(),
+            front: ClientboundState::default(),
         }
     }
 
@@ -84,6 +92,7 @@ impl ClientLink {
         if matches!(phase, Phase::Configuration) {
             self.recipes = RecipeBook::default();
             self.entities = Entities::default();
+            self.front = ClientboundState::default();
         }
     }
 
@@ -101,27 +110,26 @@ impl ClientLink {
         };
         if matches!(self.phase, Phase::Configuration) && frame == [3] {
             for registry in translation::supplemental_registries() {
-                self.inner.send(registry).await?;
+                self.send_front(registry, target).await?;
             }
         }
         if matches!(self.phase, Phase::Play) {
             if let Some(packet) = self.entities.clientbound(frame, target)? {
-                return self.inner.send(&packet).await;
+                return self.send_front(&packet, target).await;
             }
             match frame.first() {
                 Some(0x77) => {
-                    self.inner
-                        .send(&self.recipes.configure(&frame[1..], target)?)
-                        .await?
+                    let packet = self.recipes.configure(&frame[1..], target)?;
+                    self.send_front(&packet, target).await?;
                 }
                 Some(0x41) => {
                     for packet in self.recipes.update(&frame[1..])? {
-                        self.inner.send(&packet).await?;
+                        self.send_front(&packet, target).await?;
                     }
                 }
                 Some(0x37) => {
                     if let Some(packet) = self.recipes.response(&frame[1..])? {
-                        self.inner.send(&packet).await?;
+                        self.send_front(&packet, target).await?;
                     }
                 }
                 _ => return self.send_translated(frame, target).await,
@@ -133,18 +141,25 @@ impl ClientLink {
 
     async fn send_translated(&mut self, frame: &[u8], target: Target) -> Result<()> {
         if let Some(packet) = target.translate(self.phase, Flow::Clientbound, frame)? {
-            self.inner.send(&packet).await?;
+            self.send_front(&packet, target).await?;
         }
         Ok(())
     }
 
+    async fn send_front(&mut self, frame: &[u8], target: Target) -> Result<()> {
+        let frame = self.front.publish(target, self.phase, frame)?;
+        self.inner.send(&frame).await
+    }
+
     pub(crate) async fn send_dialog(&mut self, frame: &[u8]) -> Result<()> {
+        let ClientProtocol::Bridged(target) = self.protocol else {
+            anyhow::bail!("Native dialogs require a translated connection");
+        };
         anyhow::ensure!(
-            matches!(self.protocol, ClientProtocol::Bridged(_))
-                && matches!(self.phase, Phase::Play),
-            "Native dialogs require a compatible play connection"
+            matches!(self.phase, Phase::Play),
+            "Expected a play connection"
         );
-        self.inner.send(frame).await
+        self.send_front(frame, target).await
     }
 
     pub(crate) async fn read(&mut self) -> Result<ClientPacket> {
@@ -152,6 +167,9 @@ impl ClientLink {
             let frame = self.inner.read().await?;
             let ClientProtocol::Bridged(target) = self.protocol else {
                 return Ok(ClientPacket::Game(frame));
+            };
+            let Some(frame) = target.read_front(self.phase, frame)? else {
+                continue;
             };
             let (packet, body) = translation::identify(self.phase, Flow::Serverbound, &frame)?;
             if packet.name == "custom_click_action" {

@@ -1,4 +1,4 @@
-use super::{Flow, Registry, Target, metadata, metadata_indices, registry_id};
+use super::{Flow, Registry, Target, java1219, metadata, metadata_indices};
 use crate::packet::{Fields, varint};
 use anyhow::{Context, Result, ensure};
 use std::collections::HashMap;
@@ -17,8 +17,8 @@ impl Entities {
         let mut fields = Fields::new(data);
         let action = fields.int()?;
         match action {
-            0x01 => self.spawn(&mut fields).map(Some),
-            0x02 => self.orb(&mut fields).map(Some),
+            0x01 => self.spawn(&mut fields, target).map(Some),
+            0x02 => self.orb(&mut fields, target).map(Some),
             0x2b => {
                 let id = u32::from_be_bytes(fields.take(4)?.try_into()?);
                 self.types.insert(id as usize, 128);
@@ -43,10 +43,10 @@ impl Entities {
                 let id = fields.int()?;
                 let mut output = vec![0x5c];
                 varint(id, &mut output);
-                let indices = self
-                    .types
-                    .get(&id)
-                    .map_or(&[][..], |&kind| metadata_indices::indices(kind));
+                let indices = self.types.get(&id).map_or(&[][..], |&kind| match target {
+                    Target::Java1219 => java1219::metadata_indices::indices(kind),
+                    _ => metadata_indices::indices(kind),
+                });
                 metadata::values(&mut fields, indices, &mut output, target)?;
                 fields.finish()?;
                 Ok(Some(output))
@@ -73,17 +73,13 @@ impl Entities {
         Ok(Some(packet))
     }
 
-    fn spawn(&mut self, fields: &mut Fields<'_>) -> Result<Vec<u8>> {
+    fn spawn(&mut self, fields: &mut Fields<'_>, target: Target) -> Result<Vec<u8>> {
         let id = fields.int()?;
         let uuid = fields.take(16)?;
         let legacy = fields.int()?;
-        let kind = match legacy {
-            10 => 85, // Boat models are separate entity types by 1.21.6.
-            17 => 86,
-            82 => 100, // Thrown potions use the splash potion entity by default.
-            _ => registry_id(Registry::Entity, Flow::Clientbound, legacy)
-                .context("Unknown legacy entity type")?,
-        };
+        let kind = target
+            .clientbound_entity(legacy)
+            .context("Unknown legacy entity type")?;
         let mut output = vec![1];
         varint(id, &mut output);
         output.extend_from_slice(uuid);
@@ -91,7 +87,8 @@ impl Entities {
         output.extend_from_slice(fields.take(27)?);
         let object_data = fields.int()?;
         let mapped = if legacy == 40 {
-            registry_id(Registry::BlockState, Flow::Clientbound, object_data)
+            target
+                .registry_id(Registry::BlockState, Flow::Clientbound, object_data)
                 .context("Unknown falling block state")?
         } else {
             object_data
@@ -103,12 +100,13 @@ impl Entities {
         Ok(output)
     }
 
-    fn orb(&mut self, fields: &mut Fields<'_>) -> Result<Vec<u8>> {
+    fn orb(&mut self, fields: &mut Fields<'_>, target: Target) -> Result<Vec<u8>> {
         let id = fields.int()?;
         let position = fields.take(24)?;
         let value = u16::from_be_bytes(fields.take(2)?.try_into()?);
         fields.finish()?;
-        let kind = registry_id(Registry::Entity, Flow::Clientbound, 38)
+        let kind = target
+            .registry_id(Registry::Entity, Flow::Clientbound, 38)
             .context("Missing experience orb type")?;
         let mut output = vec![1];
         varint(id, &mut output);

@@ -11,7 +11,7 @@ use harness_ui::{
 use uuid::Uuid;
 
 const fn supports_dialogs(protocol: u32) -> bool {
-    matches!(protocol, 771 | 772)
+    matches!(protocol, 771..=773)
 }
 
 fn label(key: &str, text: &Text, packet: &mut Vec<u8>) -> Result<()> {

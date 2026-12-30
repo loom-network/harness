@@ -156,6 +156,23 @@ fn applies_the_next_registry_transition_to_window_items() -> anyhow::Result<()> 
 }
 
 #[test]
+fn preserves_renamed_chain_item_and_block_states() {
+    let target = Target::Java1219;
+    assert_eq!(
+        target.registry_id(Registry::Item, Flow::Clientbound, 356),
+        Some(399)
+    );
+    assert_eq!(
+        target.registry_id(Registry::Item, Flow::Serverbound, 399),
+        Some(356)
+    );
+    assert_eq!(
+        target.registry_id(Registry::BlockState, Flow::Clientbound, 6776),
+        Some(8048)
+    );
+}
+
+#[test]
 fn translates_teleport_id_and_relative_velocity() -> anyhow::Result<()> {
     let mut position = vec![0x40];
     for coordinate in [12.0f64, 70.0, -8.0] {

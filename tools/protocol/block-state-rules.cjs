@@ -49,8 +49,9 @@ function pairs(source, target) {
   });
 }
 
-function blockStates(source, target) {
-  return matching(source.blocksArray, target.blocksArray).flatMap(([from, to]) => pairs(from, to));
+function blockStates(source, target, key) {
+  return matching(source.blocksArray, target.blocksArray, key)
+    .flatMap(([from, to]) => pairs(from, to));
 }
 
 module.exports = { blockStates };

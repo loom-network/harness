@@ -1,4 +1,4 @@
-use super::{Target, inventory, nbt};
+use super::{Target, inventory, java1219::typed_item, nbt};
 use crate::packet::{Fields, varint};
 use anyhow::{Result, bail, ensure};
 
@@ -137,6 +137,8 @@ fn payload(
 ) -> Result<()> {
     let bytes = &mut patch.bytes;
     match legacy {
+        37 if target == Target::Java1219 => typed_item::entity(fields, bytes)?,
+        39 if target == Target::Java1219 => typed_item::block_entity(fields, bytes)?,
         0 | 5 | 6 | 19 | 27 | 36..=39 | 55 | 56 => {
             bytes.extend_from_slice(nbt::anonymous(fields)?);
         }
@@ -179,7 +181,7 @@ fn payload(
         }
         29 | 30 | 52 => inventory::slots(fields, bytes, depth, target)?,
         33 | 34 => book(fields, bytes, legacy == 34)?,
-        47 => profile(fields, bytes)?,
+        47 => profile(fields, bytes, target)?,
         48 => bytes.extend_from_slice(encoded_string(fields)?),
         51 => {
             let count = bounded_count(fields)?;
@@ -238,7 +240,10 @@ fn optional_string(fields: &mut Fields<'_>, bytes: &mut Vec<u8>) -> Result<()> {
     Ok(())
 }
 
-fn profile(fields: &mut Fields<'_>, bytes: &mut Vec<u8>) -> Result<()> {
+fn profile(fields: &mut Fields<'_>, bytes: &mut Vec<u8>, target: Target) -> Result<()> {
+    if target == Target::Java1219 {
+        bytes.push(0); // Partial profile preserving all supplied fields.
+    }
     optional_string(fields, bytes)?;
     let uuid = boolean(fields)?;
     bytes.push(uuid);
@@ -251,6 +256,9 @@ fn profile(fields: &mut Fields<'_>, bytes: &mut Vec<u8>) -> Result<()> {
         bytes.extend_from_slice(encoded_string(fields)?);
         bytes.extend_from_slice(encoded_string(fields)?);
         optional_string(fields, bytes)?;
+    }
+    if target == Target::Java1219 {
+        bytes.extend([0; 4]); // No skin patch overrides.
     }
     Ok(())
 }

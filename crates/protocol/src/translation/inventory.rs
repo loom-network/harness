@@ -106,9 +106,10 @@ pub(super) fn slot(
 }
 
 pub(super) fn item_id(fields: &mut Fields<'_>, output: &mut Vec<u8>, target: Target) -> Result<()> {
+    let legacy = fields.int()?;
     let mapped = target
-        .registry_id(Registry::Item, Flow::Clientbound, fields.int()?)
-        .context("Unknown legacy item")?;
+        .registry_id(Registry::Item, Flow::Clientbound, legacy)
+        .with_context(|| format!("Unknown legacy item {legacy} for {target:?}"))?;
     varint(mapped, output);
     Ok(())
 }

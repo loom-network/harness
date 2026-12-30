@@ -17,9 +17,10 @@ callback. Generated packet IDs and registry maps are inputs to those
 checks.
 
 Protocol 767 is enabled by default. A local fixture can opt into
-`experimental_protocols = [771, 772]` for 1.21.6 through 1.21.8. The 772
-transition shares the 771 packet layouts and applies its own registry maps
-for shifted item and sound IDs.
+`experimental_protocols = [771, 772, 773]` for 1.21.6 through 1.21.10.
+Protocol 772 shares the 771 packet layouts and remaps shifted item and sound
+IDs. Protocol 773 adds its own packet IDs, packed velocity, spawn dimensions,
+and typed item data.
 Run `node tools/integration/protocol-bridge.cjs` with a local Harness build
 and the Loom stress dependencies installed. It exercises these client
 protocols against two Loom backends, including world entry, command tree
@@ -34,6 +35,12 @@ root to compare adjacent packet schemas and registries. The current schema
 dataset covers through 26.1.2 and reports missing inputs for 26.2 through
 26.4.1. The release catalog tracks protocol IDs independently of the schema
 dataset. Add an edge and qualify the route for each new wire protocol.
+
+For releases beyond the packet schema dataset, `node tools/protocol/via-registries.cjs DIR VERSION`
+reads the reference registry order from ViaVersion's `identifier-table.nbt`
+and `identifiers-VERSION.nbt`. The importer has been checked through 26.4.
+These files describe numeric registry IDs. Packet codecs still need separate
+implementation and verification.
 
 [Mojang Java releases](https://www.minecraft.net/en-us/article/minecraft-java-edition-26-4-1)
 · [ViaVersion protocol catalog](https://github.com/ViaVersion/ViaVersion/blob/5.13.2/api/src/main/java/com/viaversion/viaversion/api/protocol/version/ProtocolVersion.java)

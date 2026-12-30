@@ -15,7 +15,9 @@ pub(super) fn values(
             break;
         }
         let kind = fields.int()?;
-        if let Some(-1) = indices.get(usize::from(index)) {
+        if matches!(indices.get(usize::from(index)), Some(-1))
+            || (kind == 16 && target == Target::Java1219)
+        {
             value(kind, fields, &mut Vec::new(), target)?;
             continue;
         }
@@ -24,16 +26,19 @@ pub(super) fn values(
                 .get(usize::from(index))
                 .map_or(index, |mapped| *mapped as u8),
         );
-        varint(
-            match kind {
-                0..=22 => kind,
-                23 => 24,
-                24 => 26,
-                25..=30 => kind + 4,
-                _ => bail!("Unknown legacy metadata type {kind}"),
-            },
-            output,
-        );
+        let modern = match kind {
+            0..=22 => kind,
+            23 => 24,
+            24 => 26,
+            25..=30 => kind + 4,
+            _ => bail!("Unknown legacy metadata type {kind}"),
+        };
+        let mapped = match (target, modern) {
+            (Target::Java1219, 17..=32) => modern - 1,
+            (Target::Java1219, 33..=34) => modern + 1,
+            _ => modern,
+        };
+        varint(mapped, output);
         value(kind, fields, output, target)?;
     }
     Ok(())
@@ -127,4 +132,13 @@ fn copy_string(fields: &mut Fields<'_>, output: &mut Vec<u8>) -> Result<()> {
     fields.string(32767)?;
     output.extend_from_slice(&start[..start.len() - fields.rest().len()]);
     Ok(())
+}
+
+#[test]
+fn skips_the_removed_compound_metadata_type_and_remaps_particles() -> Result<()> {
+    let mut fields = Fields::new(&[1, 16, 10, 0, 2, 17, 0, 0xff]);
+    let mut output = Vec::new();
+    values(&mut fields, &[], &mut output, Target::Java1219)?;
+    assert_eq!(output, [2, 16, 0, 0xff]);
+    fields.finish()
 }

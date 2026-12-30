@@ -7,6 +7,7 @@ mod entity;
 mod entity_state;
 mod inventory;
 mod item_components;
+mod java1219;
 mod login;
 mod metadata;
 mod metadata_indices;
@@ -25,6 +26,7 @@ mod world;
 
 pub use chunk_sections::translate_chunk_sections;
 pub use entity_state::Entities;
+pub use java1219::ClientboundState;
 pub use recipes::Book as RecipeBook;
 pub use registries::{Registry, Target, registry_id};
 pub use registry_packets::supplemental_registries;

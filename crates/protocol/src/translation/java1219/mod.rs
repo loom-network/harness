@@ -1,0 +1,156 @@
+mod configuration;
+mod login;
+pub(super) mod metadata_indices;
+mod motion;
+mod play;
+pub(super) mod typed_item;
+
+use super::{Encoding, Flow, Packet, Phase, Target, world};
+use crate::packet::{Fields, string, varint};
+use anyhow::{Context, Result, bail};
+use std::borrow::Cow;
+
+#[derive(Default)]
+pub struct ClientboundState {
+    dimension: Option<String>,
+}
+
+impl ClientboundState {
+    /// Publishes a translated packet using the selected client's wire layout.
+    pub fn publish<'a>(
+        &mut self,
+        target: Target,
+        phase: Phase,
+        frame: &'a [u8],
+    ) -> Result<Cow<'a, [u8]>> {
+        if target != Target::Java1219 {
+            return Ok(Cow::Borrowed(frame));
+        }
+        let (packet, payload) = packet(phase, Flow::Clientbound, frame)?;
+        let id = match packet.encoding {
+            Encoding::Same(id) | Encoding::Rewrite(id) => id,
+            Encoding::Unmapped => bail!("No protocol 773 packet for {}", packet.name),
+        };
+        if matches!(packet.name, "login" | "respawn") {
+            let name = world::dimension(&mut Fields::new(payload), packet.name == "login")?;
+            self.dimension = Some(name.to_owned());
+        }
+        let mut output = Vec::with_capacity(frame.len() + 32);
+        varint(id.into(), &mut output);
+        match packet.name {
+            "spawn_entity" => motion::spawn(payload, &mut output)?,
+            "entity_velocity" => motion::entity_velocity(payload, &mut output)?,
+            "player_rotation" => {
+                let mut fields = Fields::new(payload);
+                for _ in 0..2 {
+                    output.extend_from_slice(fields.take(4)?);
+                    output.push(0);
+                }
+                fields.finish()?;
+            }
+            "spawn_position" => {
+                let dimension = self
+                    .dimension
+                    .as_deref()
+                    .context("Missing spawn dimension")?;
+                string(dimension, &mut output);
+                let mut fields = Fields::new(payload);
+                output.extend_from_slice(fields.take(12)?);
+                output.extend([0; 4]);
+                fields.finish()?;
+            }
+            // The base translator already produced the target's slots and registry IDs.
+            "window_items"
+            | "set_slot"
+            | "set_cursor_item"
+            | "set_player_inventory"
+            | "entity_equipment"
+            | "entity_metadata"
+            | "world_particles"
+            | "advancements"
+            | "recipe_book_add"
+            | "declare_recipes"
+            | "craft_recipe_response" => {
+                output.extend_from_slice(payload);
+            }
+            // Nested types share the same encoding under their new schema names.
+            "login" | "respawn" | "player_info" | "move_minecart" => {
+                output.extend_from_slice(payload)
+            }
+            _ if matches!(packet.encoding, Encoding::Same(_)) => output.extend_from_slice(payload),
+            _ => bail!("Missing protocol 773 conversion for {}", packet.name),
+        }
+        Ok(Cow::Owned(output))
+    }
+}
+
+impl Target {
+    /// Normalizes a newer client packet before legacy commands and connection state see it.
+    pub fn read_front(self, phase: Phase, frame: Vec<u8>) -> Result<Option<Vec<u8>>> {
+        if self != Self::Java1219 {
+            return Ok(Some(frame));
+        }
+        let (packet, payload) = packet(phase, Flow::Serverbound, &frame)?;
+        match packet.encoding {
+            Encoding::Same(id) => {
+                let mut output = Vec::with_capacity(frame.len());
+                varint(id.into(), &mut output);
+                output.extend_from_slice(payload);
+                Ok(Some(output))
+            }
+            Encoding::Unmapped
+                if matches!(
+                    packet.name,
+                    "accept_code_of_conduct" | "debug_subscription_request"
+                ) =>
+            {
+                Ok(None)
+            }
+            _ => bail!("No protocol 772 conversion for {:?} {}", phase, packet.name),
+        }
+    }
+}
+
+fn packet(phase: Phase, flow: Flow, frame: &[u8]) -> Result<(Packet, &[u8])> {
+    let mut fields = Fields::new(frame);
+    let id = fields.int()?;
+    let table = match (phase, flow) {
+        (Phase::Login, Flow::Clientbound) => login::CLIENTBOUND,
+        (Phase::Login, Flow::Serverbound) => login::SERVERBOUND,
+        (Phase::Configuration, Flow::Clientbound) => configuration::CLIENTBOUND,
+        (Phase::Configuration, Flow::Serverbound) => configuration::SERVERBOUND,
+        (Phase::Play, Flow::Clientbound) => play::CLIENTBOUND,
+        (Phase::Play, Flow::Serverbound) => play::SERVERBOUND,
+    };
+    let &packet = table
+        .get(id)
+        .with_context(|| format!("Unknown edge packet {phase:?} {flow:?} {id:#x}"))?;
+    Ok((packet, fields.rest()))
+}
+
+#[test]
+fn remaps_packet_ids_and_uses_the_current_spawn_dimension() -> Result<()> {
+    let mut clientbound = ClientboundState::default();
+    let target = Target::Java1219;
+    let mut respawn = vec![0x4b, 1];
+    string("minecraft:the_nether", &mut respawn);
+    let remapped = clientbound.publish(target, Phase::Play, &respawn)?;
+    assert_eq!(remapped.first(), Some(&0x50));
+
+    let mut spawn = vec![0x5a];
+    spawn.extend_from_slice(&[0; 8]);
+    spawn.extend(90_f32.to_be_bytes());
+    let converted = clientbound.publish(target, Phase::Play, &spawn)?;
+    let mut fields = Fields::new(&converted);
+    assert_eq!(fields.int()?, 0x5f);
+    assert_eq!(fields.string(100)?, "minecraft:the_nether");
+    assert_eq!(fields.take(8)?, [0; 8]);
+    assert_eq!(fields.take(4)?, 90_f32.to_be_bytes());
+    assert_eq!(fields.take(4)?, [0; 4]);
+    fields.finish()?;
+    assert_eq!(
+        target.read_front(Phase::Play, vec![0x0f])?,
+        Some(vec![0x0f])
+    );
+    Ok(())
+}

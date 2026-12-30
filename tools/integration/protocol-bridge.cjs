@@ -91,7 +91,7 @@ async function run() {
   const fixture = createFixture();
   install(fixture.root);
   const config = fs.readFileSync(fixture.file, "utf8");
-  fs.writeFileSync(fixture.file, "experimental_protocols = [771, 772]\n" + config);
+  fs.writeFileSync(fixture.file, "experimental_protocols = [771, 772, 773]\n" + config);
   const relays = [];
   let proxy;
   try {
@@ -103,7 +103,7 @@ async function run() {
     proxy = await serveProxy(fixture.file, fixture.env);
     proxy.stderr.setEncoding("utf8").on("data", data => process.stderr.write(data));
     let callbacks = 0;
-    for (const [version, protocol] of [["1.21.6", 771], ["1.21.8", 772]]) {
+    for (const [version, protocol] of [["1.21.6", 771], ["1.21.8", 772], ["1.21.9", 773]]) {
       const pong = await mc.ping({ host, port: proxyPort, version });
       assert.equal(pong.version.protocol, protocol);
       await modern(version, ++callbacks);
