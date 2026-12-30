@@ -48,7 +48,7 @@ impl Proxy {
             anyhow::bail!("{reason}");
         }
         let unfinished = network
-            .recover_join(player.profile.player, player.session)
+            .recover_join(player.profile.player, player.session, trace)
             .await
             .context("The previous transfer is still being recovered")?;
         let target = unfinished

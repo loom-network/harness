@@ -15,6 +15,7 @@ pub struct Session {
     pub player: Player,
     pub backend: Backend,
     pub last_move: Instant,
+    pub recover_on_reconnect: bool,
     pub shutdown: tokio::sync::watch::Receiver<bool>,
     pub backend_tree: Option<Vec<u8>>,
     pub suggestions: super::suggestions::Pending,

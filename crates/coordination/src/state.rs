@@ -47,16 +47,19 @@ impl Authority {
     }
 
     fn commit(&self, ledger: &Ledger) -> Result<()> {
+        let contents = serde_json::to_vec(ledger)?;
         let temp = self.path.with_extension(format!("{}.tmp", Uuid::new_v4()));
         let mut file = std::fs::OpenOptions::new()
             .write(true)
             .create_new(true)
             .open(&temp)?;
-        file.write_all(&serde_json::to_vec(ledger)?)?;
-        file.sync_all()?;
+        let written = file.write_all(&contents).and_then(|()| file.sync_all());
         drop(file);
-        std::fs::rename(temp, &self.path)?;
-        Ok(())
+        let result = written.and_then(|()| std::fs::rename(&temp, &self.path));
+        if result.is_err() {
+            let _ = std::fs::remove_file(temp);
+        }
+        result.context("Persisting coordinator state")
     }
 
     pub fn execute(&mut self, request: Request, now: u64) -> Result<Reply> {
@@ -147,7 +150,7 @@ impl Authority {
                 peer.expires = now + 15;
                 response.generation = peer.generation;
                 response.muted = account.mute_until > now;
-                if !server.is_empty() {
+                if !server.is_empty() && !state.handoffs.contains_key(&id.player) {
                     account.last_server = Some(server);
                 }
             }
@@ -163,12 +166,7 @@ impl Authority {
                     response.handoff = Some(route);
                     return Ok(response);
                 }
-                if let HandoffChange::Begin(endpoint) = &change {
-                    ensure!(
-                        endpoint.session == id.session,
-                        "Admission belongs to another session"
-                    );
-                }
+                route.ensure_session(id.session, &change)?;
                 let committed = matches!(&change, HandoffChange::Commit(_));
                 route.apply(change)?;
                 let owner = state.leases.get_mut(&id.player).unwrap();

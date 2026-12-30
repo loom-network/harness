@@ -190,6 +190,7 @@ impl Proxy {
             player,
             backend,
             last_move: Instant::now(),
+            recover_on_reconnect: false,
             backend_tree: None,
             suggestions: Default::default(),
             ui: Default::default(),
@@ -205,10 +206,11 @@ impl Proxy {
             .network
             .event(&session.player, Event::Disconnect, &session.backend.id, "")
             .await;
-        if let Err(error) = session
-            .network
-            .close_route(&session.backend.id, &session.backend.admission)
-            .await
+        if !session.recover_on_reconnect
+            && let Err(error) = session
+                .network
+                .close_route(&session.backend.id, &session.backend.admission)
+                .await
         {
             eprintln!(
                 "Retaining {} for recovery: {error:#}",

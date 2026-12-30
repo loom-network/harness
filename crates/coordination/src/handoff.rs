@@ -34,13 +34,35 @@ pub enum HandoffChange {
 }
 
 impl HandoffRoute {
+    pub(crate) fn ensure_session(&self, session: Uuid, change: &HandoffChange) -> Result<()> {
+        let endpoint = match change {
+            HandoffChange::Begin(endpoint) => Some(endpoint),
+            HandoffChange::Commit(ticket) => [&self.pending, &self.active]
+                .into_iter()
+                .flatten()
+                .find(|endpoint| endpoint.ticket == *ticket),
+            _ => None,
+        };
+        ensure!(
+            endpoint.is_none_or(|endpoint| endpoint.session == session),
+            "Admission belongs to another session"
+        );
+        Ok(())
+    }
+
     pub fn apply(&mut self, change: HandoffChange) -> Result<()> {
         match change {
             HandoffChange::Read => {}
             HandoffChange::Begin(endpoint) => {
-                if self.pending.as_ref() == Some(&endpoint) {
+                if self.active.as_ref() == Some(&endpoint)
+                    || self.pending.as_ref() == Some(&endpoint)
+                {
                     return Ok(());
                 }
+                ensure!(
+                    !contains(&self.active, endpoint.ticket),
+                    "The active admission changed"
+                );
                 ensure!(self.pending.is_none(), "An admission is already pending");
                 self.pending = Some(endpoint);
             }

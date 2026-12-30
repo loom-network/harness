@@ -30,6 +30,10 @@ async fn replacement_owner_is_published_only_after_commit() -> Result<()> {
     journal
         .update(player, HandoffChange::Commit(source.ticket))
         .await?;
+    let replayed = journal
+        .update(player, HandoffChange::Begin(source.clone()))
+        .await?;
+    assert!(replayed.is_settled_at(source.ticket));
     journal
         .update(player, HandoffChange::Begin(target.clone()))
         .await?;

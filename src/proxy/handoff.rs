@@ -146,6 +146,7 @@ impl Session {
     }
 
     pub(super) async fn recover(&mut self, lost: bool) -> Result<()> {
+        self.recover_on_reconnect |= lost;
         self.refresh();
         let mut trace = self.trace("recovery");
         let target = self.backend.id.clone();
@@ -203,6 +204,7 @@ impl Session {
         let admission = prepared.admission.clone();
         let result = timeout(Duration::from_secs(15), async {
             self.suspend_ui().await?;
+            self.recover_on_reconnect = true;
             if !lost {
                 trace.stage("source release");
                 self.network
@@ -214,6 +216,7 @@ impl Session {
             trace.stage("configuration");
             let previous = self.backend.id.clone();
             self.backend = configure(&mut self.client, &mut self.player, prepared, true).await?;
+            self.recover_on_reconnect = false;
             self.player.previous_server = Some(previous);
             self.backend_tree = None;
             self.suggestions.clear();

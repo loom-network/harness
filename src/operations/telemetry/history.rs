@@ -5,6 +5,11 @@ impl Trace {
     pub(crate) fn id(&self) -> Uuid {
         self.record.as_ref().unwrap().trace_id
     }
+
+    pub(crate) fn reconcile(&mut self, previous: Uuid) {
+        self.record.as_mut().unwrap().recovered_from = Some(previous);
+        self.stage("handoff reconciliation");
+    }
 }
 
 impl Record {

@@ -1,3 +1,4 @@
+use crate::operations::telemetry::Trace;
 use crate::routing::control::{Admission, Network};
 use anyhow::{Context, Result, bail, ensure};
 use harness_coordination::{HandoffChange, HandoffEndpoint, HandoffRoute, Request};
@@ -28,10 +29,18 @@ impl Network {
         }
     }
 
-    pub(crate) async fn recover_join(&self, player: Uuid, session: Uuid) -> Result<Option<String>> {
+    pub(crate) async fn recover_join(
+        &self,
+        player: Uuid,
+        session: Uuid,
+        trace: &mut Trace,
+    ) -> Result<Option<String>> {
         let Some(route) = self.handoff(player, session, HandoffChange::Read).await? else {
             return Ok(None);
         };
+        if let Some(endpoint) = route.pending.as_ref().or(route.active.as_ref()) {
+            trace.reconcile(endpoint.trace_id);
+        }
         if let Some(pending) = &route.pending {
             // If the destination is unreachable, its uncommitted ticket will expire.
             if self.matches_endpoint(pending) {

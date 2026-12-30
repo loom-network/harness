@@ -34,6 +34,8 @@ pub struct Stage {
 #[derive(Serialize, Clone)]
 pub struct Record {
     pub trace_id: Uuid,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub recovered_from: Option<Uuid>,
     pub revision: u64,
     pub time_ms: u64,
     pub kind: &'static str,
@@ -81,6 +83,7 @@ impl Telemetry {
             },
             record: Some(Record {
                 trace_id: Uuid::new_v4(),
+                recovered_from: None,
                 revision,
                 time_ms: SystemTime::now()
                     .duration_since(UNIX_EPOCH)
