@@ -35,8 +35,8 @@ impl Session {
     }
 
     pub(super) async fn switch(&mut self, target: &str, fallback: bool) -> Result<()> {
-        if !fallback {
-            self.waiting = None;
+        if !fallback && !self.waiting_for(target) {
+            self.clear_waiting().await?;
         }
         self.switch_to(target, fallback, None).await
     }
@@ -57,8 +57,11 @@ impl Session {
                 .await;
         }
         let target = output.route.as_deref().unwrap_or(target);
-        self.switch_ready(target, fallback, boot, !fallback && boot.is_none())
-            .await
+        let can_wait = !fallback && boot.is_none();
+        if can_wait && !self.enter_managed_queue(target).await? {
+            return Ok(());
+        }
+        self.switch_ready(target, fallback, boot, can_wait).await
     }
 
     pub(super) async fn switch_ready(
@@ -92,13 +95,22 @@ impl Session {
             Err(error) => {
                 trace.finish(false, &error.to_string());
                 self.transfer_failed(target, &error.to_string()).await?;
-                if can_wait && error.is::<crate::routing::instances::Warming>() {
+                if (can_wait || self.waiting_for(target))
+                    && error.is::<crate::routing::instances::Warming>()
+                {
                     self.wait_for_route(target);
                     self.notify(Tone::Progress, "travel.warming", &[("server", target)])
                         .await
+                } else if self.queued_for(target)
+                    && error.to_string() == "No eligible server available"
+                {
+                    self.notify_waiting_position().await
                 } else if fallback {
                     self.notify(Tone::Progress, "travel.maintenance", &[]).await
                 } else {
+                    if self.waiting_for(target) {
+                        self.clear_waiting().await?;
+                    }
                     self.notify(
                         Tone::Warning,
                         "travel.failed",
@@ -237,7 +249,6 @@ impl Session {
             self.recover_on_reconnect = false;
             self.player.previous_server = Some(previous);
             self.backend_tree = None;
-            self.waiting = None;
             self.suggestions.clear();
             self.last_move = Instant::now();
             Ok::<_, anyhow::Error>(())
@@ -248,6 +259,12 @@ impl Session {
             self.network.cancel_prepare(&id, &admission).await?;
         } else {
             trace.finish(true, "");
+            if let Err(error) = self.clear_waiting().await {
+                eprintln!(
+                    "Could not complete queue entry for {}: {error:#}",
+                    self.player.profile.name
+                );
+            }
             self.network.telemetry.connect(&self.player, &self.backend);
             self.network.refresh_permissions(&self.backend).await;
             self.ui.permissions = self.network.permissions(self.player.profile.player, &id);

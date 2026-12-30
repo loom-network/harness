@@ -26,6 +26,7 @@
   "travel.connected": "<gray>Connected to</gray> <aqua><server></aqua>",
   "travel.preparing": "<gray>Connecting to</gray> <aqua><server></aqua><dark_gray>…</dark_gray>",
   "travel.warming": "<aqua><server></aqua> <gray>is starting. You’ll move when it’s ready.</gray>",
+  "travel.queue": "<gray>Waiting for</gray> <aqua><server></aqua> <dark_gray>•</dark_gray> <gray>Position <position></gray>",
   "travel.same": "<gray>You’re already on</gray> <aqua><server></aqua>",
   "travel.available": "<gray>Available:</gray> <aqua><servers></aqua>",
   "travel.unavailable": "<gray>No eligible server available. Try</gray> <aqua><click:run_command:'/server'>/server</click></aqua><gray>.</gray>",

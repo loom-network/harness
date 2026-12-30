@@ -19,6 +19,10 @@ fn preferred_spawn(health: &Health) -> Option<SpawnPoint> {
 }
 
 impl Network {
+    pub(crate) fn route_contains(&self, target: &str, server: &str) -> bool {
+        self.direct_targets(target).iter().any(|id| id == server)
+    }
+
     pub(super) fn direct_targets<'a>(&'a self, target: &'a str) -> &'a [String] {
         if let Some(members) = self
             .config

@@ -1,12 +1,17 @@
 const fs = require("node:fs");
 const path = require("node:path");
 const { start, stop } = require("../fixture.cjs");
+const { delay } = require("../client.cjs");
 
 async function main() {
   const [id, launcher] = process.argv.slice(2);
   const server = { id, launcher, dir: process.cwd() };
   const marker = path.join(server.dir, "fixture-launches");
   const cleanup = path.join(server.dir, "fixture-stop");
+  const gate = path.join(server.dir, "fixture-start");
+  while (process.env.HARNESS_TEST_MANAGED_GATE === "1" && !fs.existsSync(gate) && !fs.existsSync(cleanup)) {
+    await delay(100);
+  }
   if (fs.existsSync(cleanup)) return;
   start(server);
   fs.appendFileSync(marker, `${server.child.pid}\n`);

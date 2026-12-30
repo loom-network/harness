@@ -77,7 +77,15 @@ impl Network {
             .any(|id| self.cold_instance(id, player, current))
     }
 
-    fn cold_instance(&self, id: &str, player: Uuid, current: Option<&str>) -> bool {
+    pub(crate) fn can_queue(&self, target: &str, player: Uuid, current: Option<&str>) -> bool {
+        self.cluster.is_some()
+            && self
+                .direct_targets(target)
+                .iter()
+                .any(|id| self.managed_for(id, player, current))
+    }
+
+    fn managed_for(&self, id: &str, player: Uuid, current: Option<&str>) -> bool {
         self.config.servers.get(id).is_some_and(|server| {
             server.on_demand.is_some()
                 && current != Some(id)
@@ -86,10 +94,14 @@ impl Network {
                     .permission
                     .as_ref()
                     .is_none_or(|grant| self.can_join(player, id, grant))
-                && self
-                    .sample(id)
-                    .is_none_or(|(health, _)| !health.ready && !health.draining)
         })
+    }
+
+    fn cold_instance(&self, id: &str, player: Uuid, current: Option<&str>) -> bool {
+        self.managed_for(id, player, current)
+            && self
+                .sample(id)
+                .is_none_or(|(health, _)| !health.ready && !health.draining)
     }
 
     pub(super) async fn wake(

@@ -113,6 +113,8 @@ proxies = [
 
 Run `harness.exe harness.toml coordinator`, then start the two proxies. Players connect to the gateway address. Use `proxy-drain` on one proxy before restarting it. New joins use the other proxy, and players on the draining proxy transfer through the gateway once the other proxy is ready. The coordinator restores their last confirmed Loom destination. Drain the second proxy after the first one is accepting connections again.
 
+In-game switches to managed routes share a queue across both proxies. The coordinator preserves a player's ticket and position when they reconnect through the gateway. Players keep their place for up to 60 seconds away, within the route's startup deadline. They stay on the source server until it is their turn and the destination can accept them.
+
 ## Addons
 
 Put trusted Java 21 addon JARs in `addons/` beside `harness.toml`. Install the Java host once as `harness-host.jar` beside the executable. Start Harness or run `reload` to discover the JARs. Each addon registers its own commands. Harness stores addon data in [the configured database](sdk/STORE.md) and imports existing JSON on first use. A proxy with an empty addon directory runs without Java.

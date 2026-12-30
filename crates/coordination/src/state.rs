@@ -12,6 +12,8 @@ struct Ledger {
     leases: HashMap<Uuid, Presence>,
     #[serde(default)]
     handoffs: HashMap<Uuid, HandoffRoute>,
+    #[serde(default)]
+    waiting: crate::queue::Queue,
     audit: VecDeque<Audit>,
 }
 
@@ -65,6 +67,7 @@ impl Authority {
     pub fn execute(&mut self, request: Request, now: u64) -> Result<Reply> {
         let mut state = self.state.clone();
         state.leases.retain(|_, lease| lease.expires > now);
+        state.waiting.expire(now);
         let mut response = Reply::default();
         let mut inbox = None;
         match request {
@@ -123,6 +126,7 @@ impl Authority {
                 response.generation = account.generation;
                 response.destination = account.last_server.clone();
                 response.muted = account.mute_until > now;
+                response.waiting = state.waiting.touch(id.player, now);
                 state.leases.insert(
                     id.player,
                     Presence {
@@ -150,6 +154,7 @@ impl Authority {
                 peer.expires = now + 15;
                 response.generation = peer.generation;
                 response.muted = account.mute_until > now;
+                response.waiting = state.waiting.touch(id.player, now);
                 if !server.is_empty() && !state.handoffs.contains_key(&id.player) {
                     account.last_server = Some(server);
                 }
@@ -158,6 +163,10 @@ impl Authority {
                 if state.owns(id) {
                     state.leases.remove(&id.player);
                 }
+            }
+            Request::Queue { id, change } => {
+                ensure!(state.owns(id), "Session expired");
+                response.waiting = state.waiting.apply(id.player, change, now)?;
             }
             Request::Handoff { id, change } => {
                 ensure!(state.owns(id), "Session expired");

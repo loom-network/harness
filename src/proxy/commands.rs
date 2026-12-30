@@ -41,7 +41,9 @@ impl Network {
             .chain(self.config.groups.keys())
             .chain(self.config.ordered_routes.keys())
             .filter(|name| {
-                self.can_wake(name, id, None) || !self.candidates(name, id, None, false).is_empty()
+                self.can_wake(name, id, None)
+                    || self.can_queue(name, id, None)
+                    || !self.candidates(name, id, None, false).is_empty()
             })
             .cloned()
             .collect();

@@ -64,6 +64,21 @@ function clustered(fixture, gateway = false) {
     openSource: () => serveProxy(first, env),
     route: (player) => read().handoffs?.[player],
     lease: (player) => read().leases?.[player],
+    queued: (player) => read().waiting?.entries?.[player],
+    async drain(port) {
+      const result = await fetch(`http://${host}:${port}/proxy-drain`, {
+        method: "POST",
+        headers: { Authorization: "Bearer " + env.HARNESS_ADMIN_TOKEN },
+        signal: AbortSignal.timeout(5000),
+      });
+      assert.equal(result.status, 200);
+      assert.equal((await result.json()).draining, true);
+    },
+    async moved(client) {
+      const [packet] = await once(client, "transfer", { signal: AbortSignal.timeout(15000) });
+      assert.equal(packet.host, host);
+      assert.equal(packet.port, gatewayPort);
+    },
     async waitForLease(player) {
       await waitForState("crashed proxy lease expiry", () => {
         const lease = read().leases?.[player];

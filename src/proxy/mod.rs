@@ -8,6 +8,7 @@ mod login;
 mod packs;
 mod session;
 mod suggestions;
+mod tick;
 mod ui;
 mod waiting;
 mod world;
@@ -205,6 +206,7 @@ impl Proxy {
         }
         trace.finish(true, "");
         network.telemetry.connect(&player, &backend);
+        let waiting = player.waiting.take().map(waiting::WaitingRoute::from_queue);
         let mut session = Session {
             runtime: self.runtime.clone(),
             network,
@@ -213,7 +215,7 @@ impl Proxy {
             backend,
             last_move: Instant::now(),
             recover_on_reconnect: false,
-            waiting: None,
+            waiting,
             backend_tree: None,
             suggestions: Default::default(),
             ui: Default::default(),

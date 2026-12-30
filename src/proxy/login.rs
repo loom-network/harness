@@ -42,6 +42,7 @@ impl Proxy {
                 .await?;
             guard.cluster = Some((cluster.clone(), id));
             player.muted = reply.muted;
+            player.waiting = reply.waiting;
             recovered = reply.destination;
         }
         guard.pending_login = Some((network.clone(), player.clone()));

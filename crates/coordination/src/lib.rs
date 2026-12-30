@@ -1,8 +1,12 @@
 mod handoff;
+mod queue;
 mod relay;
 pub use handoff::{HandoffChange, HandoffEndpoint, HandoffRoute};
+pub use queue::{QueueChange, QueuePosition};
 mod state;
 pub use relay::Notice;
+#[cfg(test)]
+mod queue_test;
 #[cfg(test)]
 mod tests;
 
@@ -33,6 +37,10 @@ pub enum Request {
     Handoff {
         id: Identity,
         change: HandoffChange,
+    },
+    Queue {
+        id: Identity,
+        change: QueueChange,
     },
     Moderate {
         operator: String,
@@ -72,6 +80,8 @@ pub struct Reply {
     pub destination: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub handoff: Option<HandoffRoute>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub waiting: Option<QueuePosition>,
     pub muted: bool,
     pub denied: Option<String>,
     pub online: Vec<Presence>,
