@@ -49,9 +49,10 @@ native dialog submit and one cancel. A reference test compares the login keys
 and encryption setup against a vanilla 26.4.1 session vector. Live online
 authentication still needs an end-to-end check.
 
-Run `node tools/integration/protocol-bridge.cjs` with a local Harness build
-and the Loom stress dependencies installed. It exercises these client
-protocols against two Loom backends, including world entry, command tree
+Run `node tools/integration/protocol-qualification.cjs` with a local
+Harness build and the Loom stress dependencies installed to run both packet
+suites and print a pass or fail summary. The `protocol-bridge.cjs` suite tests
+these client protocols against two Loom backends, including world entry, command tree
 delivery, switching, native dialog submission and cancellation, virtual menu
 clicks, and the 1.21.1 form menu. A vanilla 1.21.6 client also rendered both
 worlds, completed `/server`, delivered one submit and one cancel callback,
@@ -86,7 +87,8 @@ when testing a specific Loom build.
 Add `--online` to the vanilla fixture command to exercise Mojang login from
 a signed-in client. Check public chat and a backend command with a signed
 message argument before and after a switch. The regular packet fixture uses
-offline identities for repeatability.
+offline identities for repeatability. Use `--port=25730` to run the vanilla
+fixture alongside the packet fixtures.
 
 Run `node tools/protocol/report-release-coverage.cjs` from the repository
 root to compare adjacent packet schemas and registries. The current schema

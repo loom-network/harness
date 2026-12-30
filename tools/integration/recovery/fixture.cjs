@@ -103,14 +103,16 @@ async function consoleCommand(server, line) {
   });
 }
 
-function createFixture() {
+function createFixture({ port = proxyPort } = {}) {
+  assert.ok(Number.isInteger(port) && port >= 1024 && port <= 65490, "Invalid fixture port");
+  const offset = port - proxyPort;
   fs.mkdirSync("build", { recursive: true });
   const root = fs.mkdtempSync("build/handoff-fixture-");
   const state = path.resolve(root, "state");
   process.env.HARNESS_STATE_TEST = "1";
   process.env.HARNESS_STATE_DIR = state;
   const servers = Object.fromEntries(names.map((id, index) => [
-    id, { ...prepare(id, 25641 + index, index === 1), relay: 25631 + index },
+    id, { ...prepare(id, 25641 + index + offset, index === 1), relay: 25631 + index + offset },
   ]));
   const launcher = "loom-1.21.1.jar";
   const runtime = process.env.HARNESS_TEST_LOOM_RUNTIME ||
@@ -125,8 +127,8 @@ function createFixture() {
     }
   }
   const config = [
-    `listen = "${host}:${proxyPort}"`,
-    `admin_listen = "${host}:${adminPort}"`,
+    `listen = "${host}:${port}"`,
+    `admin_listen = "${host}:${adminPort + offset}"`,
     "offline_fixture = true",
     'lobby = "hub"',
     "[hosts]",

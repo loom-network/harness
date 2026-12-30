@@ -11,10 +11,13 @@ const { relay } = require("./recovery/relay.cjs");
 async function run() {
   const args = process.argv.slice(2);
   const online = args.includes("--online");
-  const protocols = args.filter(argument => argument !== "--online").map(Number);
+  const portOptions = args.filter(argument => argument.startsWith("--port="));
+  assert.ok(portOptions.length <= 1, "Specify at most one --port option");
+  const port = portOptions.length === 0 ? proxyPort : Number(portOptions[0].slice("--port=".length));
+  const protocols = args.filter(argument => argument !== "--online" && !argument.startsWith("--port=")).map(Number);
   assert.ok(protocols.length > 0 && protocols.every(protocol => Number.isInteger(protocol) && protocol > 767),
     "Pass the experimental Java protocol IDs to enable");
-  const fixture = createFixture();
+  const fixture = createFixture({ port });
   install(fixture.root);
   let config = fs.readFileSync(fixture.file, "utf8");
   if (online) config = config.replace("offline_fixture = true", "offline_fixture = false");
@@ -34,7 +37,7 @@ async function run() {
     await Promise.all(servers.map(server => ready(server)));
     proxy = await serveProxy(fixture.file, fixture.env);
     proxy.stderr.setEncoding("utf8").on("data", chunk => process.stderr.write(chunk));
-    console.log(`Vanilla fixture ready at ${host}:${proxyPort} (${online ? "Mojang authentication" : "offline fixture"})`);
+    console.log(`Vanilla fixture ready at ${host}:${port} (${online ? "Mojang authentication" : "offline fixture"})`);
     console.log(`To stop the fixture, press Ctrl+C or create ${stopFile}`);
     while (!interrupted && !fs.existsSync(stopFile)) {
       assert.equal(proxy.exitCode, null, "The test proxy exited");
