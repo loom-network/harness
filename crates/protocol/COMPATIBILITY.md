@@ -40,6 +40,12 @@ worlds, completed `/server`, delivered one submit and one cancel callback,
 and clicked a Harness menu button. Backend inventory clicks and signed chat
 still need compatibility work before the bridge can become a default.
 
+For manual vanilla checks, run `node tools/integration/protocol-vanilla.cjs 775 776`
+and connect to `127.0.0.1:25630`. The fixture creates two disposable Loom worlds
+and installs the dialog test addon. `HARNESS_TEST_LOOM_JAR` and
+`HARNESS_TEST_LOOM_RUNTIME` can point to a matching mod and patched runtime
+when testing a specific Loom build.
+
 Run `node tools/protocol/report-release-coverage.cjs` from the repository
 root to compare adjacent packet schemas and registries. The current schema
 dataset covers through 26.1.2 and reports missing inputs for 26.2 through

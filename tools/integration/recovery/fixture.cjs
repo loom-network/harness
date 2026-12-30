@@ -113,7 +113,8 @@ function createFixture() {
     id, { ...prepare(id, 25641 + index, index === 1), relay: 25631 + index },
   ]));
   const launcher = "loom-1.21.1.jar";
-  const runtime = path.join("..", "loom", "engine-patches", "build", "runtime-1.21.1");
+  const runtime = process.env.HARNESS_TEST_LOOM_RUNTIME ||
+    path.join("..", "loom", "engine-patches", "build", "runtime-1.21.1");
   const patchedJar = ".fabric/remappedJars/minecraft-1.21.1-0.16.14/server-intermediary.jar";
   for (const server of Object.values(servers)) {
     server.launcher = launcher;

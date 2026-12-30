@@ -40,7 +40,8 @@ function prepare(id, port, parallel, benchmark) {
   }
   const jar = 'loom-mc1.21.1-0.1.0.jar';
   const sourceJar = benchmark && process.env.HARNESS_BENCH_LOOM
-    ? process.env.HARNESS_BENCH_LOOM : path.join(loom, 'engine-fabric/build/libs', jar);
+    ? process.env.HARNESS_BENCH_LOOM
+    : process.env.HARNESS_TEST_LOOM_JAR || path.join(loom, 'engine-fabric/build/libs', jar);
   fs.copyFileSync(sourceJar, path.join(dir, 'mods', jar));
   const secret = randomBytes(32).toString('hex');
   const config = [
