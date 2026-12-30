@@ -1,11 +1,13 @@
 //! Packet identities for translating a 1.21.6 client against a 1.21.1 backend.
 
+mod chunk_sections;
 mod configuration;
 mod login;
 mod play;
 mod registries;
 mod rewrite;
 
+pub use chunk_sections::translate_chunk_sections;
 pub use registries::{Registry, registry_id};
 
 use crate::packet::{Fields, varint};
