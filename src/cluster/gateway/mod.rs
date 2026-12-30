@@ -1,6 +1,8 @@
+mod address;
 mod health;
 
 use crate::Limits;
+pub(crate) use address::ForwardedAddress;
 use anyhow::{Result, ensure};
 use health::Probe;
 pub(crate) use health::Readiness;
@@ -76,7 +78,7 @@ impl Config {
             updates.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
             loop {
                 updates.tick().await;
-                destination.store(probe.accepts(other).await, Ordering::Release);
+                destination.store(probe.accepting(other).await.is_some(), Ordering::Release);
             }
         });
         Ok(ready)
@@ -87,10 +89,15 @@ pub(super) struct Gateway {
     listener: TcpListener,
     proxies: [Node; 2],
     probe: Arc<Probe>,
+    address: Arc<ForwardedAddress>,
 }
 
 impl Gateway {
-    pub(super) async fn bind(config: &Config, coordinator: SocketAddr) -> Result<Self> {
+    pub(super) async fn bind(
+        config: &Config,
+        coordinator: SocketAddr,
+        token: &str,
+    ) -> Result<Self> {
         let listener = TcpListener::bind(config.listen).await?;
         let probe = Arc::new(Probe::new(coordinator, config.listen)?);
         eprintln!("Gateway listening on {}", listener.local_addr()?);
@@ -98,6 +105,7 @@ impl Gateway {
             listener,
             proxies: config.proxies,
             probe,
+            address: Arc::new(ForwardedAddress::new(token)),
         })
     }
 
@@ -111,7 +119,7 @@ impl Gateway {
                     if connections.len() >= 512 || !limits.accept(peer.ip()) {
                         continue;
                     }
-                    connections.spawn(relay(client, self.proxies, self.probe.clone()));
+                    connections.spawn(relay(client, self.proxies, self.probe.clone(), self.address.clone()));
                 }
                 _ = connections.join_next(), if !connections.is_empty() => {}
             }
@@ -119,15 +127,24 @@ impl Gateway {
     }
 }
 
-async fn relay(mut client: TcpStream, proxies: [Node; 2], probe: Arc<Probe>) {
-    let (primary, secondary) = tokio::join!(probe.accepts(proxies[0]), probe.accepts(proxies[1]));
-    for (node, ready) in proxies.into_iter().zip([primary, secondary]) {
-        if !ready {
+async fn relay(
+    mut client: TcpStream,
+    proxies: [Node; 2],
+    probe: Arc<Probe>,
+    address: Arc<ForwardedAddress>,
+) {
+    let (primary, secondary) =
+        tokio::join!(probe.accepting(proxies[0]), probe.accepting(proxies[1]));
+    for (node, readiness) in proxies.into_iter().zip([primary, secondary]) {
+        let Some(readiness) = readiness else {
             continue;
-        }
+        };
         if let Ok(Ok(mut proxy)) =
             tokio::time::timeout(Duration::from_millis(500), TcpStream::connect(node.game)).await
         {
+            if readiness.forwarded_address && address.send(&mut proxy, &client).await.is_err() {
+                continue;
+            }
             let _ = tokio::io::copy_bidirectional(&mut client, &mut proxy).await;
             return;
         }

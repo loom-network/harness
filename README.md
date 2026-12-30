@@ -122,7 +122,7 @@ proxies = [
 
 Run `harness.exe harness.toml coordinator`, then start the two proxies. Players connect to the gateway address. Use `proxy-drain` on one proxy before restarting it. New joins use the other proxy, and players on the draining proxy transfer through the gateway once the other proxy is ready. The coordinator restores their last confirmed Loom destination. Drain the second proxy after the first one is accepting connections again.
 
-In-game switches to managed routes share a queue across both proxies. The coordinator preserves a player's ticket and position when they reconnect through the gateway. Players keep their place for up to 60 seconds away, within the route's startup deadline. They stay on the source server until it is their turn and the destination can accept them.
+In-game switches to managed routes share a queue across both proxies. The coordinator preserves a player's ticket and position when they reconnect through the gateway. Players keep their place for up to 60 seconds away, within the route's startup deadline. They stay on the source server until it is their turn and the destination can accept them. The gateway authenticates the original client address with the cluster token so Paper can receive it through modern forwarding. To enable address forwarding on an existing gateway, upgrade the coordinator before the game proxies.
 
 ## Addons
 

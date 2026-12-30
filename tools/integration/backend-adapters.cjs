@@ -6,6 +6,7 @@ const { randomBytes } = require("node:crypto");
 const { stripVTControlCharacters } = require("node:util");
 const { backendFixture } = require("./backend-fixtures.cjs");
 const { command, connect, waitFor } = require("./client.cjs");
+const { clustered } = require("./recovery/cluster.cjs");
 const { adminPort, consoleCommand, crash, host, proxyPort, ready, serveProxy, start,
   status, stop } = require("./recovery/fixture.cjs");
 
@@ -66,6 +67,26 @@ async function exercise(fixture, client) {
   console.log("Loom, Paper and standard Fabric switched with one owner and authenticated profiles");
 }
 
+async function verifyGatewayAddress(fixture) {
+  const cluster = clustered(fixture, true, "::1");
+  let proxy;
+  let client;
+  try {
+    await cluster.start();
+    proxy = await cluster.openSource();
+    client = connect("ForwardedPlayer", "paper.test", cluster.gatewayPort, true, { host: "::1" });
+    await waitFor(client, "Connected to paper");
+    await verifyOwner(fixture.servers, client.uuid, "paper");
+    const log = fs.readFileSync(path.join(fixture.servers.paper.dir, "console.log"), "utf8");
+    assert.match(log, /ForwardedPlayer\[\/\[?(?:::1|0:0:0:0:0:0:0:1)\]?:\d+\] logged in/);
+    console.log("Paper received the player's IPv6 address through the IPv4 proxy listeners");
+  } finally {
+    client?.end();
+    if (proxy) await crash(proxy);
+    await cluster.stop();
+  }
+}
+
 async function main() {
   const fixture = backendFixture();
   const servers = Object.values(fixture.servers);
@@ -78,6 +99,11 @@ async function main() {
     proxy.stderr.pipe(process.stderr, { end: false });
     client = connect("AdaptedPlayer", "hub.test", proxyPort, true, { checkTimeoutInterval: 60000 });
     await exercise(fixture, client);
+    client.end();
+    client = undefined;
+    await crash(proxy);
+    proxy = undefined;
+    await verifyGatewayAddress(fixture);
   } finally {
     client?.end();
     if (proxy) await crash(proxy);

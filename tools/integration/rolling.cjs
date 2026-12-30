@@ -37,7 +37,7 @@ async function exercise(fixture, cluster) {
   let primary;
   let client;
   try {
-    primary = await cluster.openSource();
+    primary = await cluster.openSource(process.env.HARNESS_TEST_PREVIOUS_EXE);
     client = login(cluster);
     await waitFor(client, "Connected to survival");
     const player = client.uuid;

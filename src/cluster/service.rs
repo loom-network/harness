@@ -50,9 +50,10 @@ async fn handle(
 }
 
 pub async fn serve(config: &Config) -> Result<()> {
+    let lease_token = token("HARNESS_CLUSTER_TOKEN")?;
     let service = Service {
         authority: Arc::new(Mutex::new(Authority::open(&config.state)?)),
-        lease_token: format!("Bearer {}", token("HARNESS_CLUSTER_TOKEN")?).into(),
+        lease_token: format!("Bearer {lease_token}").into(),
         admin_token: format!("Bearer {}", token("HARNESS_ADMIN_TOKEN")?).into(),
     };
     let app = Router::new()
@@ -61,7 +62,7 @@ pub async fn serve(config: &Config) -> Result<()> {
         .with_state(service);
     let listener = tokio::net::TcpListener::bind(config.address).await?;
     let gateway = if let Some(gateway) = &config.gateway {
-        Some(super::gateway::Gateway::bind(gateway, config.address).await?)
+        Some(super::gateway::Gateway::bind(gateway, config.address, &lease_token).await?)
     } else {
         None
     };

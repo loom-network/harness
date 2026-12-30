@@ -38,6 +38,13 @@ fn token(key: &str) -> Result<String> {
 }
 
 impl Cluster {
+    pub(crate) fn forwarded_address(&self) -> Option<gateway::ForwardedAddress> {
+        self.config
+            .gateway
+            .as_ref()
+            .map(|_| gateway::ForwardedAddress::new(&self.token))
+    }
+
     pub fn new(config: &Option<Config>) -> Result<Option<Self>> {
         let Some(config) = config else {
             return Ok(None);

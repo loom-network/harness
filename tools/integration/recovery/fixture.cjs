@@ -61,7 +61,7 @@ async function crash(child) {
 }
 
 async function serveHarness(args, banner, env = process.env) {
-  const proxy = spawn(process.env.HARNESS_TEST_EXE || "target/debug/harness.exe", args, {
+  const proxy = spawn(env.HARNESS_TEST_EXE || process.env.HARNESS_TEST_EXE || "target/debug/harness.exe", args, {
     env,
     stdio: ["ignore", "ignore", "pipe"],
   });

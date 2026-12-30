@@ -11,7 +11,7 @@ const replacementPort = 25634;
 const replacementAdminPort = 25636;
 const gatewayPort = 25637;
 
-function clustered(fixture, gateway = false) {
+function clustered(fixture, gateway = false, gatewayHost = host) {
   const env = {
     ...fixture.env,
     HARNESS_CLUSTER_TOKEN: randomBytes(32).toString("hex"),
@@ -19,10 +19,11 @@ function clustered(fixture, gateway = false) {
   const ledger = path.resolve(fixture.root, "ledger.json");
   const base = fs.readFileSync(fixture.file, "utf8");
   const nodes = { first: randomUUID(), second: randomUUID() };
+  const entry = `${gatewayHost.includes(":") ? `[${gatewayHost}]` : gatewayHost}:${gatewayPort}`;
   const ingress = gateway ? [
-    `replacement = "${host}:${gatewayPort}"`,
+    `replacement = "${entry}"`,
     "[cluster.gateway]",
-    `listen = "${host}:${gatewayPort}"`,
+    `listen = "${entry}"`,
     "proxies = [",
     `  {game = "${host}:${proxyPort}", admin = "${host}:${adminPort}"},`,
     `  {game = "${host}:${replacementPort}", admin = "${host}:${replacementAdminPort}"},`,
@@ -61,7 +62,7 @@ function clustered(fixture, gateway = false) {
       if (replacement) await crash(replacement);
       if (coordinator) await crash(coordinator);
     },
-    openSource: () => serveProxy(first, env),
+    openSource: (executable) => serveProxy(first, executable ? { ...env, HARNESS_TEST_EXE: executable } : env),
     route: (player) => read().handoffs?.[player],
     lease: (player) => read().leases?.[player],
     queued: (player) => read().waiting?.entries?.[player],
@@ -76,7 +77,7 @@ function clustered(fixture, gateway = false) {
     },
     async moved(client) {
       const [packet] = await once(client, "transfer", { signal: AbortSignal.timeout(15000) });
-      assert.equal(packet.host, host);
+      assert.equal(packet.host, gatewayHost);
       assert.equal(packet.port, gatewayPort);
     },
     async waitForLease(player) {

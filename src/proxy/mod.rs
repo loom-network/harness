@@ -46,6 +46,7 @@ use wire::Wire;
 pub struct Proxy {
     runtime: Runtime,
     auth: Authenticator,
+    forwarded_address: Option<crate::cluster::gateway::ForwardedAddress>,
     active: Arc<Mutex<HashSet<Uuid>>>,
     shutdown: watch::Receiver<bool>,
 }
@@ -88,15 +89,25 @@ impl Drop for SessionGuard {
 
 impl Proxy {
     pub fn new(runtime: Runtime, shutdown: watch::Receiver<bool>) -> Result<Self> {
+        let forwarded_address = runtime
+            .snapshot()
+            .cluster
+            .as_ref()
+            .and_then(crate::cluster::Cluster::forwarded_address);
         Ok(Self {
             runtime,
             auth: Authenticator::new()?,
+            forwarded_address,
             active: Default::default(),
             shutdown,
         })
     }
-    pub async fn connect(&self, socket: TcpStream) -> Result<()> {
-        let peer_ip = socket.peer_addr()?.ip();
+    pub async fn connect(&self, mut socket: TcpStream) -> Result<()> {
+        let peer_ip = if let Some(forwarding) = &self.forwarded_address {
+            timeout(Duration::from_secs(5), forwarding.read(&mut socket)).await??
+        } else {
+            socket.peer_addr()?.ip()
+        };
         let mut wire = Wire::new(socket)?;
         let handshake = timeout(Duration::from_secs(5), wire.read()).await??;
         let mut fields = Fields::new(&handshake);
