@@ -83,21 +83,13 @@ impl Config {
         let data = std::fs::read_to_string(path).context("Cannot read Harness configuration")?;
         let mut config: Self =
             toml::from_str(&data).map_err(|_| anyhow::anyhow!("Invalid Harness configuration"))?;
-        config.store.base = std::path::Path::new(path)
-            .parent()
-            .unwrap_or_else(|| std::path::Path::new("."))
-            .to_path_buf();
-        config.addon_dir = Some(
-            std::path::Path::new(path)
-                .parent()
-                .unwrap_or_else(|| std::path::Path::new("."))
-                .join("addons"),
-        );
         let directory = std::path::Path::new(path)
             .parent()
-            .unwrap_or_else(|| std::path::Path::new("."))
-            .join("lang");
-        config.lang = harness_ui::lang::Catalog::core(Some(&directory))?;
+            .filter(|parent| !parent.as_os_str().is_empty())
+            .unwrap_or_else(|| std::path::Path::new("."));
+        config.store.base = directory.to_path_buf();
+        config.addon_dir = Some(directory.join("addons"));
+        config.lang = harness_ui::lang::Catalog::core(Some(&directory.join("lang")))?;
         let base = std::path::absolute(&config.store.base)?;
         for settings in config
             .servers

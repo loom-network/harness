@@ -27,6 +27,17 @@ fn config() -> Config {
     toml::from_str(FIXTURE).unwrap()
 }
 
+#[test]
+fn config_loads_bare_file_name_from_working_directory() {
+    let path = format!("harness-test-{}.toml", Uuid::new_v4());
+    std::fs::write(&path, FIXTURE).unwrap();
+    let loaded = Config::load(&path);
+    std::fs::remove_file(path).unwrap();
+    let config = loaded.unwrap();
+    assert_eq!(config.lobby, "hub");
+    assert_eq!(config.store.base, std::path::Path::new("."));
+}
+
 #[tokio::test]
 async fn reload_pins_routes_and_rejects_invalid_revisions() {
     let path = std::env::temp_dir().join(format!("harness-{}.toml", Uuid::new_v4()));

@@ -61,6 +61,9 @@ The same suite opens the Showcase dialog from its gallery button and from
 `/showcase dialogs`. It submits the toggle, exhibit choice, brightness and
 caption through the native screen and through the fallback menus and chat.
 It checks cancellation and the return to the gallery.
+Vanilla 26.4.1 also submitted the Showcase dialog and returned to the gallery
+after submitting or pressing Escape. The 26.4 item tooltip codec includes
+the line-wrapping flag before the visibility flag.
 
 Run `node tools/integration/protocol-inventory.cjs` to test backend inventory
 and chat. Clients from 1.21.1, 1.21.3–1.21.6, 1.21.11, and 26.1.2 moved a
