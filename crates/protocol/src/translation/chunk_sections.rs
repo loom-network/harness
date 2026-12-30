@@ -107,6 +107,9 @@ fn palette(
         let id = input.int()?;
         varint(kind.map_id(id, target)?, output);
         ensure!(input.int()? == 0, "Singleton palette has packed data");
+        if target < Target::Java1215 {
+            varint(0, output);
+        }
         return Ok(if count_fluids && fluids::contains(id) {
             BLOCKS_PER_SECTION
         } else {
@@ -133,6 +136,9 @@ fn palette(
     let per_word = 64 / width;
     let words = kind.count().div_ceil(per_word);
     ensure!(input.int()? == words, "Invalid chunk palette word count");
+    if target < Target::Java1215 {
+        varint(words, output);
+    }
     let packed = input.take(words * 8)?;
     if !local && matches!(kind, Palette::Blocks) {
         return translate_direct_blocks(packed, width, expanded_width, output, target);
@@ -193,6 +199,13 @@ mod tests {
         let target = [0x10, 0, 0, 90, 0, 7];
         assert_eq!(translate_chunk_sections(&legacy)?, target);
         assert!(translate_chunk_sections(&legacy[..7]).is_err());
+        Ok(())
+    }
+
+    #[test]
+    fn retains_the_word_counts_for_1_21_4() -> Result<()> {
+        let empty = [0, 0, 0, 0, 0, 0, 7, 0];
+        assert_eq!(Target::Java1214.chunk_sections(&empty)?, empty);
         Ok(())
     }
 

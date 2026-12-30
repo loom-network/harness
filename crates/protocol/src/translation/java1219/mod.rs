@@ -46,6 +46,10 @@ impl ClientboundState {
         phase: Phase,
         frame: &'a [u8],
     ) -> Result<Cow<'a, [u8]>> {
+        if target == Target::Java1214 {
+            let frame = super::java1215::publish(phase, frame)?;
+            return super::java1214::publish(phase, &frame).map(Cow::Owned);
+        }
         if target == Target::Java1215 {
             return super::java1215::publish(phase, frame).map(Cow::Owned);
         }
@@ -144,6 +148,12 @@ impl Target {
         frame: Vec<u8>,
         sneaking: bool,
     ) -> Result<Option<Vec<u8>>> {
+        if self == Self::Java1214 {
+            let Some(frame) = super::java1214::read(phase, frame)? else {
+                return Ok(None);
+            };
+            return super::java1215::read(phase, frame);
+        }
         if self == Self::Java1215 {
             return super::java1215::read(phase, frame);
         }

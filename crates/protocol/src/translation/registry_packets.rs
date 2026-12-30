@@ -11,7 +11,7 @@ pub fn supplemental_registries(target: Target) -> impl Iterator<Item = &'static 
     static COMMON: OnceLock<Vec<Vec<u8>>> = OnceLock::new();
     static VARIANTS: OnceLock<Vec<Vec<u8>>> = OnceLock::new();
     let common = COMMON.get_or_init(|| vec![instruments(), registry("minecraft:dialog", 0)]);
-    let variants = if target >= Target::Java261 {
+    let variants = if target >= Target::Java261 || target < Target::Java1215 {
         &[][..]
     } else {
         VARIANTS.get_or_init(|| {
@@ -183,7 +183,7 @@ pub(super) fn rewrite(payload: &[u8], target: Target) -> Result<Option<Vec<u8>>>
     }
     let entry = match name {
         "minecraft:wolf_variant" if target >= Target::Java261 => wolf::with_baby_assets,
-        "minecraft:wolf_variant" => wolf::with_adult_assets,
+        "minecraft:wolf_variant" if target >= Target::Java1215 => wolf::with_adult_assets,
         "minecraft:worldgen/biome" if target >= Target::Java12111 => java12111::environment::biome,
         "minecraft:dimension_type" if target >= Target::Java261 => {
             java12111::environment::dimension_with_clock

@@ -27,6 +27,7 @@ pub(super) fn values(
                 .map_or(index, |mapped| *mapped as u8),
         );
         let modern = match kind {
+            0..=30 if target < Target::Java1215 => kind,
             0..=22 => kind,
             23 => 24,
             24 => 26,
@@ -125,7 +126,14 @@ fn value(kind: usize, fields: &mut Fields<'_>, output: &mut Vec<u8>, target: Tar
                 holder > 0,
                 "Inline legacy entity variants require a registry entry"
             );
-            varint(if kind == 23 { holder - 1 } else { holder }, output);
+            varint(
+                if kind == 23 && target >= Target::Java1215 {
+                    holder - 1
+                } else {
+                    holder
+                },
+                output,
+            );
         }
         30 => output.extend_from_slice(fields.take(16)?),
         _ => bail!("Unknown legacy metadata type {kind}"),

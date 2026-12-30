@@ -88,7 +88,7 @@ async function legacy(version) {
     await enterBoth(client);
     console.log(`${version} connected and switched through the same listener`);
     await verifyLegacy(client, version);
-    if (version === "1.21.5") await verifyVirtualMenu(client, version);
+    if (version !== "1.21.1") await verifyVirtualMenu(client, version);
   } finally {
     client.end();
   }
@@ -98,7 +98,7 @@ async function run() {
   const fixture = createFixture();
   install(fixture.root);
   const config = fs.readFileSync(fixture.file, "utf8");
-  fs.writeFileSync(fixture.file, "experimental_protocols = [770, 771, 772, 773, 774, 775, 776]\n" + config);
+  fs.writeFileSync(fixture.file, "experimental_protocols = [769, 770, 771, 772, 773, 774, 775, 776]\n" + config);
   const relays = [];
   let proxy;
   try {
@@ -122,9 +122,11 @@ async function run() {
       { stdio: "inherit" });
     const [code] = await once(probe, "exit");
     assert.equal(code, 0, "Protocol 776 probe failed");
-    const early = await mc.ping({ host, port: proxyPort, version: "1.21.5" });
-    assert.equal(early.version.protocol, 770);
-    await legacy("1.21.5");
+    for (const [version, protocol] of [["1.21.4", 769], ["1.21.5", 770]]) {
+      const pong = await mc.ping({ host, port: proxyPort, version });
+      assert.equal(pong.version.protocol, protocol);
+      await legacy(version);
+    }
     await legacy("1.21.1");
   } finally {
     if (proxy) await crash(proxy);

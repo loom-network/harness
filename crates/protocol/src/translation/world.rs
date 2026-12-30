@@ -24,7 +24,11 @@ fn block_entity_id(legacy: usize, target: Target) -> Result<Option<usize>> {
 pub(super) fn chunk(payload: &[u8], target: Target) -> Result<Vec<u8>> {
     let mut fields = Fields::new(payload);
     let mut output = fields.take(8)?.to_vec();
-    heightmaps(&mut fields, &mut output)?;
+    if target < Target::Java1215 {
+        output.extend_from_slice(nbt::anonymous(&mut fields)?);
+    } else {
+        heightmaps(&mut fields, &mut output)?;
+    }
     let sections = target.chunk_sections(fields.blob(MAX_PACKET)?)?;
     varint(sections.len(), &mut output);
     output.extend(sections);

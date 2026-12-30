@@ -21,11 +21,23 @@ function edge(source, target, prefix = "", layout = registries, aliases = {}) {
       return rustTable(name, pairs.map(([a, b]) => [a.id, b.id]));
     });
     if (layout.BLOCKS) constants.push(rustTable("BLOCK_STATES", blockStates(from, to, key("BLOCKS"))));
+    if (source.version.version === 767 && target.version.version < 770 && direction === "clientbound") {
+      const entries = schema => Object.entries(schema.protocol.types.SlotComponentType[1].mappings)
+        .map(([id, name]) => ({id: Number(id), name}));
+      const component = name => name === "fire_resistant" ? "damage_resistant" : name;
+      const pairs = matching(entries(from), entries(to), entry => component(entry.name));
+      constants.push(rustTable("LEGACY_COMPONENTS", pairs.map(([a, b]) => [a.id, b.id])));
+    }
     fs.writeFileSync(path.join(output, prefix + direction + ".rs"), header + constants.join("\n"));
   }
 }
 
 edge(backend, client);
+
+const java1214 = schema(releases.find(release => release.protocol === 769));
+edge(backend, java1214, "java1214_", registries, {
+  ENTITIES: { boat: "oak_boat", chest_boat: "oak_chest_boat" },
+});
 
 const java1215 = schema(releases.find(release => release.protocol === 770));
 edge(backend, java1215, "java1215_", registries, {

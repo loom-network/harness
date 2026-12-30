@@ -77,8 +77,18 @@ pub(super) fn advancements(payload: &[u8], target: Target) -> Result<Vec<u8>> {
         }
     }
     fields.finish()?;
-    output.push(1);
+    if target >= Target::Java1215 {
+        output.push(1);
+    }
     Ok(output)
+}
+
+#[test]
+fn keeps_the_1_21_4_advancement_packet_boundary() -> Result<()> {
+    let reset = [1, 0, 0, 0];
+    assert_eq!(advancements(&reset, Target::Java1214)?, reset);
+    assert_eq!(advancements(&reset, Target::Java1215)?, [1, 0, 0, 0, 1]);
+    Ok(())
 }
 
 #[test]

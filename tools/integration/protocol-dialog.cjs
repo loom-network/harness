@@ -153,6 +153,7 @@ async function verifyVirtualMenu(client, version, key = minecraftData(version).i
     mouseButton: 0,
     mode: 0,
     changedSlots: [],
+    ...(version === "1.21.4" ? { cursorItem: { itemCount: 0 } } : {}),
   });
   await reply;
   console.log(`${version} clicked a Harness menu with the correct item registry ID`);
@@ -168,7 +169,7 @@ async function verifyLegacy(client, version) {
     mouseButton: 0,
     mode: 0,
     changedSlots: [],
-    ...(version === "1.21.1" ? { cursorItem: { itemCount: 0 } } : {}),
+    ...(["1.21.1", "1.21.4"].includes(version) ? { cursorItem: { itemCount: 0 } } : {}),
   });
   await reply;
   console.log(`${version} used the existing form menu`);

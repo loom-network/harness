@@ -1,7 +1,7 @@
 mod text;
 
 use super::{Target, inventory, java261, java1219::typed_item, java12111, nbt};
-use crate::packet::{Fields, varint};
+use crate::packet::{Fields, string, varint};
 use anyhow::{Context, Result, bail, ensure};
 
 // Packet component identifiers in Java 1.21.1 order, with their 1.21.6 equivalents.
@@ -82,7 +82,7 @@ pub(super) fn rewrite(
     target: Target,
 ) -> Result<()> {
     let legacy = fields.int()?;
-    let modern = mapped(legacy)?;
+    let modern = mapped(legacy, target)?;
     match (legacy, modern) {
         (14, None) => patch.hidden.extend(ADDITIONAL_TOOLTIP_COMPONENTS),
         (15, None) => patch.hide_all = true,
@@ -120,7 +120,7 @@ pub(super) fn finish(
     let mut removed_ids = Vec::with_capacity(removed);
     for _ in 0..removed {
         let legacy = fields.int()?;
-        if let Some(id) = mapped(legacy)?
+        if let Some(id) = mapped(legacy, target)?
             && (legacy != 25 || target < Target::Java263)
         {
             removed_ids.push(component_id(id, target)?);
@@ -151,7 +151,14 @@ fn component_id(id: u8, target: Target) -> Result<usize> {
         .context("Unknown item data component")
 }
 
-fn mapped(legacy: usize) -> Result<Option<u8>> {
+fn mapped(legacy: usize, target: Target) -> Result<Option<u8>> {
+    if target < Target::Java1215 {
+        return target
+            .legacy_component(legacy)
+            .map(u8::try_from)
+            .transpose()
+            .map_err(Into::into);
+    }
     IDS.get(legacy)
         .copied()
         .ok_or_else(|| anyhow::anyhow!("Unknown 1.21.1 item component {legacy}"))
@@ -173,7 +180,7 @@ fn payload(
             bytes.extend_from_slice(nbt::anonymous(fields)?);
         }
         1..=3 | 8 | 16 | 26 | 28 | 41 | 50 => varint(fields.int()?, bytes),
-        4 => tooltip(fields, modern, &mut patch.hidden)?,
+        4 => tooltip(fields, modern, patch, target)?,
         7 => {
             let count = bounded_count(fields)?;
             varint(count, bytes);
@@ -193,7 +200,7 @@ fn payload(
                 varint(fields.int()?, bytes);
                 varint(fields.int()?, bytes);
             }
-            tooltip(fields, modern, &mut patch.hidden)?;
+            tooltip(fields, modern, patch, target)?;
         }
         13 => {
             let number = fields.int()? as u32 as i32;
@@ -201,12 +208,13 @@ fn payload(
             bytes.extend((number as f32).to_be_bytes());
             bytes.extend([0, 0, 0]);
         }
-        17 => {}
+        14 | 15 | 17 => {}
         18 => bytes.push(boolean(fields)?),
+        21 => string("minecraft:is_fire", bytes),
         24 | 25 => {
             bytes.extend_from_slice(fields.take(4)?);
             if legacy == 24 {
-                tooltip(fields, modern, &mut patch.hidden)?;
+                tooltip(fields, modern, patch, target)?;
             }
         }
         29 | 30 | 52 => inventory::nested_slots(fields, bytes, depth, target, legacy == 52)?,
@@ -239,9 +247,12 @@ fn boolean(fields: &mut Fields<'_>) -> Result<u8> {
     Ok(value)
 }
 
-fn tooltip(fields: &mut Fields<'_>, modern: u8, hidden: &mut Vec<u8>) -> Result<()> {
-    if boolean(fields)? == 0 {
-        hidden.push(modern);
+fn tooltip(fields: &mut Fields<'_>, modern: u8, patch: &mut Patch, target: Target) -> Result<()> {
+    let visible = boolean(fields)?;
+    if target < Target::Java1215 {
+        patch.bytes.push(visible);
+    } else if visible == 0 {
+        patch.hidden.push(modern);
     }
     Ok(())
 }

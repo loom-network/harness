@@ -107,8 +107,8 @@ pub(super) fn body<'a>(
             let mut output = Vec::with_capacity(payload.len());
             varint(fields.int()?, &mut output);
             let action = fields.int()?;
-            if target == Target::Java1215 {
-                ensure!(action <= 8, "Invalid 1.21.5 player action");
+            if target <= Target::Java1215 {
+                ensure!(action <= 8, "Invalid legacy player action");
                 fields.int()?;
                 fields.finish()?;
                 return Ok(Cow::Borrowed(payload));
@@ -152,6 +152,9 @@ pub(super) fn body<'a>(
         }
         (Phase::Play, Flow::Clientbound, "advancements") => {
             presentation::advancements(payload, target).map(Cow::Owned)
+        }
+        (Phase::Play, Flow::Clientbound, "teams" | "player_chat") if target < Target::Java1215 => {
+            Ok(Cow::Borrowed(payload))
         }
         (Phase::Play, Flow::Clientbound, "teams") => presentation::team(payload).map(Cow::Owned),
         (Phase::Play, Flow::Clientbound, "declare_commands") => {

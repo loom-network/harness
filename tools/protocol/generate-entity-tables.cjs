@@ -5,7 +5,7 @@ const { backend, client, releases, schema, version } = require("./protocol-data.
 const renamed = { boat: "oak_boat", chest_boat: "oak_chest_boat", potion: "splash_potion" };
 function generate(target, name, visibility) {
   const rows = backend.entitiesArray.flatMap(entity => {
-    const next = target.entitiesByName[renamed[entity.name] ?? entity.name];
+    const next = target.entitiesByName[renamed[entity.name]] ?? target.entitiesByName[entity.name];
     if (!entity.metadataKeys || !next?.metadataKeys) return [];
     const indices = entity.metadataKeys.map(key => next.metadataKeys.indexOf(key));
     if (indices.every((index, previous) => index === previous)) return [];
@@ -28,6 +28,8 @@ function generate(target, name, visibility) {
 }
 
 generate(client, "metadata_indices.rs", "pub(super)");
+generate(schema(releases.find(release => release.protocol === 769)),
+  "java1214/metadata_indices.rs", "pub(in crate::translation)");
 generate(schema(releases.find(release => release.protocol === 770)),
   "java1215/metadata_indices.rs", "pub(in crate::translation)");
 generate(schema(releases.find(release => release.protocol === 773)),

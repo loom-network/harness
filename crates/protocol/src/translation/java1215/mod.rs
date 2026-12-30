@@ -41,7 +41,7 @@ pub(super) fn read(phase: Phase, frame: Vec<u8>) -> Result<Option<Vec<u8>>> {
     Ok(Some(with_id(id, payload)))
 }
 
-fn retains_encoding(name: &str) -> bool {
+pub(super) fn retains_encoding(name: &str) -> bool {
     matches!(
         name,
         "difficulty"

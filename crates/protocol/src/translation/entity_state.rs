@@ -1,5 +1,5 @@
 use super::{
-    Flow, Registry, Target, java261, java262, java1215, java1219, java12111, metadata,
+    Flow, Registry, Target, java261, java262, java1214, java1215, java1219, java12111, metadata,
     metadata_indices,
 };
 use crate::packet::{Fields, varint};
@@ -51,6 +51,7 @@ impl Entities {
                 let mut output = vec![0x5c];
                 varint(id, &mut output);
                 let indices = self.types.get(&id).map_or(&[][..], |&kind| match target {
+                    Target::Java1214 => java1214::metadata_indices::indices(kind),
                     Target::Java1215 => java1215::metadata_indices::indices(kind),
                     Target::Java1219 => java1219::metadata_indices::indices(kind),
                     Target::Java12111 => java12111::metadata_indices::indices(kind),

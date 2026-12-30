@@ -13,6 +13,7 @@ pub(crate) enum ClientProtocol {
 impl ClientProtocol {
     pub(crate) fn experimental(version: usize) -> Option<Self> {
         match version {
+            769 => Some(Self::Bridged(Target::Java1214)),
             770 => Some(Self::Bridged(Target::Java1215)),
             771 => Some(Self::Bridged(Target::Java1216)),
             772 => Some(Self::Bridged(Target::Java1218)),
@@ -40,6 +41,7 @@ impl ClientProtocol {
     pub(crate) fn version(self) -> u32 {
         match self {
             Self::Java1211 => 767,
+            Self::Bridged(Target::Java1214) => 769,
             Self::Bridged(Target::Java1215) => 770,
             Self::Bridged(Target::Java1216) => 771,
             Self::Bridged(Target::Java1218) => 772,
@@ -56,6 +58,7 @@ impl ClientProtocol {
     pub(crate) fn name(self) -> &'static str {
         match self {
             Self::Java1211 => "1.21.1",
+            Self::Bridged(Target::Java1214) => "1.21.4",
             Self::Bridged(Target::Java1215) => "1.21.5",
             Self::Bridged(Target::Java1216) => "1.21.6",
             Self::Bridged(Target::Java1218) => "1.21.7–1.21.8",
