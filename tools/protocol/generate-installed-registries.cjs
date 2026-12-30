@@ -87,11 +87,12 @@ function tagIds(jar, pathPrefix, file, lookup, visited = new Set()) {
 }
 
 async function generateTags(jar, via) {
-  const { entities, items } = await readViaRegistries(via, "26.4");
+  const { blocks, entities, items } = await readViaRegistries(via, "26.4");
   const files = archiveFiles(jar);
   const groups = [
     ["entity_type", entities, /^can_equip_(harness|saddle)\.json$/],
     ["item", items, /^(?:repairs_.+|.+_tool_materials)\.json$/],
+    ["block", blocks, /^(?:sword_.+|shears_.+|incorrect_for_.+_tool|mineable\/.+)\.json$/],
   ];
   const output = groups.map(([registry, names, filter]) => {
     const prefix = `data/minecraft/tags/${registry}/`;
@@ -101,7 +102,12 @@ async function generateTags(jar, via) {
     const lines = tags.map(file => {
       const name = file.slice(prefix.length, -5);
       const ids = [...new Set(tagIds(jar, prefix, file, lookup))].sort((a, b) => a - b);
-      return `        ("minecraft:${name}", &[${ids.join(", ")}]),`;
+      if (ids.length <= 10) return `        ("minecraft:${name}", &[${ids.join(", ")}]),`;
+      const rows = [];
+      for (let index = 0; index < ids.length; index += 12) {
+        rows.push(`            ${ids.slice(index, index + 12).join(", ")},`);
+      }
+      return `        ("minecraft:${name}", &[\n${rows.join("\n")}\n        ]),`;
     });
     return `    ("minecraft:${registry}", &[\n${lines.join("\n")}\n    ]),`;
   });

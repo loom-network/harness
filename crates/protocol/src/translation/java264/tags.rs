@@ -62,20 +62,22 @@ fn write_tags<'a>(tags: impl IntoIterator<Item = (&'a str, &'a [usize])>, output
 #[test]
 fn preserves_backend_tags_and_fills_absent_groups() -> Result<()> {
     let (entities, equipment) = vanilla::GROUPS[0];
-    let (items, repairs) = vanilla::GROUPS[1];
     let custom = (equipment[0].0, &[13][..]);
     let mut existing = vec![1];
     string(entities, &mut existing);
     existing.push(1);
     write_tags([custom], &mut existing);
 
-    let mut expected = vec![2];
+    let mut expected = Vec::new();
+    varint(vanilla::GROUPS.len(), &mut expected);
     string(entities, &mut expected);
     varint(equipment.len(), &mut expected);
     write_tags([custom, equipment[1]], &mut expected);
-    string(items, &mut expected);
-    varint(repairs.len(), &mut expected);
-    write_tags(repairs.iter().copied(), &mut expected);
+    for &(key, tags) in &vanilla::GROUPS[1..] {
+        string(key, &mut expected);
+        varint(tags.len(), &mut expected);
+        write_tags(tags.iter().copied(), &mut expected);
+    }
     assert_eq!(fill_missing(&existing)?, Some(expected.clone()));
     assert_eq!(fill_missing(&expected)?, None);
     Ok(())
