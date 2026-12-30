@@ -3,7 +3,7 @@ use crate::packet::{Fields, varint};
 use anyhow::{Context, Result, ensure};
 
 const MAX_SLOTS: usize = 1024;
-const MAX_COMPONENTS: usize = 96;
+pub(super) const MAX_COMPONENTS: usize = 96;
 const MAX_ITEM_DEPTH: usize = 16;
 
 #[derive(Clone, Copy)]

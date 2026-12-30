@@ -92,6 +92,7 @@ pub(crate) enum ClientPacket {
     Game(Vec<u8>),
     Dialog(Vec<u8>),
     VirtualClick(Vec<u8>),
+    UnsupportedCreativeStack,
 }
 
 pub(crate) struct ClientLink {
@@ -237,6 +238,9 @@ impl ClientLink {
                 target.translate_identified(self.phase, Flow::Serverbound, packet, body)?
             {
                 return Ok(ClientPacket::Game(packet));
+            }
+            if packet.name == "set_creative_slot" {
+                return Ok(ClientPacket::UnsupportedCreativeStack);
             }
         }
     }

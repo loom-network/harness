@@ -29,7 +29,9 @@ pub(super) fn publish(phase: Phase, frame: &[u8]) -> Result<Vec<u8>> {
 pub(super) fn read(phase: Phase, frame: Vec<u8>) -> Result<Vec<u8>> {
     let (packet, payload) = TABLES.identify(phase, Flow::Serverbound, &frame)?;
     let id = match (packet.encoding, packet.name) {
-        (Encoding::Same(id), _) | (Encoding::Rewrite(id), "window_click") => id,
+        (Encoding::Same(id), _) | (Encoding::Rewrite(id), "window_click" | "set_creative_slot") => {
+            id
+        }
         (Encoding::Rewrite(id), "vehicle_move") => {
             ensure!(payload.len() == 32, "Invalid protocol 768 vehicle move");
             let mut frame = with_id(id, payload);

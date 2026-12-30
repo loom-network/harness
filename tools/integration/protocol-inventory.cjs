@@ -8,52 +8,7 @@ const {
   consoleCommand, crash, createFixture, proxyPort, ready, serveProxy, start, stop, waitForState,
 } = require("./recovery/fixture.cjs");
 const { relay } = require("./recovery/relay.cjs");
-
-function observe(client) {
-  const view = { items: [], stateId: 0 };
-  client.on("window_items", packet => {
-    if (packet.windowId === 0) Object.assign(view, packet);
-  });
-  client.on("set_slot", packet => {
-    if (packet.windowId === 0) {
-      view.items[packet.slot] = packet.item;
-      view.stateId = packet.stateId;
-    } else if (packet.windowId === -2) {
-      updateInventory(packet.slot, packet.item);
-    }
-  });
-  client.on("set_player_inventory", packet => updateInventory(packet.slotId, packet.contents));
-
-  function updateInventory(index, stack) {
-    const slot = index < 9 ? index + 36 : index;
-    view.items[slot] = stack;
-  }
-  return view;
-}
-
-async function click(client, view, slot, changedStack, carriedStack) {
-  const { version } = client;
-  const hashed = data(version).version.version >= 770;
-  const empty = { itemCount: 0 };
-  function prediction(stack) {
-    if (!hashed) return stack ?? empty;
-    if (stack == null) return undefined;
-    const { itemId, itemCount } = stack;
-    return { itemId, itemCount, components: [], removeComponents: [] };
-  }
-  const sync = once(client, "window_items", { signal: AbortSignal.timeout(5000) });
-  client.write("window_click", {
-    windowId: 0,
-    stateId: version === "1.21.1" ? -1 : view.stateId,
-    slot,
-    mouseButton: 0,
-    mode: 0,
-    changedSlots: [{ location: slot, item: prediction(changedStack) }],
-    cursorItem: prediction(carriedStack),
-  });
-  const [snapshot] = await sync;
-  assert.equal(snapshot.windowId, 0);
-}
+const { click, observe, verifyChest, verifyCreative } = require("./inventory-actions.cjs");
 
 async function chat(client, location) {
   const modern = data(client.version).version.version >= 770;
@@ -116,7 +71,9 @@ async function verify(fixture, version) {
     assert.equal(view.items[moved].itemCount, 7);
     assert.equal(view.items[logSlot].itemCount, 4);
     await chat(client, "survival");
-    console.log(`${version} moved items, crafted planks, and sent chat before and after a Loom switch`);
+    await verifyChest(client, view, fixture.servers.survival);
+    await verifyCreative(client, view, fixture.servers.survival);
+    console.log(`${version} verified crafting, chest transfers, creative slots, and chat through Loom`);
   } finally {
     client.end();
   }

@@ -5,6 +5,14 @@ use anyhow::{Result, ensure};
 const MAX_CHANGED_SLOTS: usize = 128;
 const RESYNC_REVISION: usize = u32::MAX as usize;
 
+pub fn player_inventory_resync() -> Vec<u8> {
+    let mut output = vec![0x0e, 0]; // Click in the player inventory.
+    varint(RESYNC_REVISION, &mut output);
+    // Quick-move on slot -1 is a no-op on 1.21.1 and the stale revision requests a snapshot.
+    output.extend([255, 255, 0, 1, 0, 0]);
+    output
+}
+
 pub(super) fn rewrite(payload: &[u8], target: Target) -> Result<Vec<u8>> {
     let mut fields = Fields::new(payload);
     let window = u8::try_from(fields.int()?)?;

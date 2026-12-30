@@ -60,10 +60,15 @@ and clicked a Harness menu button.
 Run `node tools/integration/protocol-inventory.cjs` to test backend inventory
 and chat. Clients from 1.21.1, 1.21.3–1.21.6, 1.21.11, and 26.1.2 moved a
 stack, crafted a recipe, kept both stacks through a switch, and exchanged
-unsigned chat in each Loom world. Translated clicks request a full inventory
-snapshot after Loom resolves the action. Chat packet tests cover preservation
-of signed fields through 26.4.1. Live signed-chat qualification and creative
-inventory qualification remain open.
+unsigned chat in each Loom world. The same clients shift-clicked an item out
+of a real backend chest and returned it. Translated clicks request a full
+inventory snapshot after Loom resolves the action.
+
+Creative slot checks cover named legacy-compatible stacks, clearing slots,
+the backend's survival-mode check, and inventory correction for unsupported
+components. Packet tests cover creative slot layouts and preservation of
+signed chat fields through 26.4.1. Direct latest-client inventory checks and
+live Mojang-authenticated signed chat remain open.
 
 Starting with 26.3, decorated-pot components sent in inventory stacks and
 advancement icons use optional item templates for each side. The bridge

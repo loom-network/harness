@@ -76,6 +76,7 @@ pub(super) fn read(phase: Phase, frame: Vec<u8>, sneaking: bool) -> Result<Optio
             | "block_place"
             | "use_item"
             | "arm_animation"
+            | "set_creative_slot"
             | "chat_command_signed",
         ) => with_id(id, payload),
         _ => bail!("Missing protocol 774 conversion for {}", packet.name),

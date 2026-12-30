@@ -30,7 +30,10 @@ pub(super) fn read(phase: Phase, frame: Vec<u8>) -> Result<Vec<u8>> {
     let (packet, payload) = TABLES.identify(phase, Flow::Serverbound, &frame)?;
     let id = match (packet.encoding, packet.name) {
         (Encoding::Same(id), _)
-        | (Encoding::Rewrite(id), "window_click" | "chat_message" | "chat_command_signed") => id,
+        | (
+            Encoding::Rewrite(id),
+            "window_click" | "chat_message" | "chat_command_signed" | "set_creative_slot",
+        ) => id,
         _ => bail!(
             "Missing protocol 769 serverbound conversion for {}",
             packet.name

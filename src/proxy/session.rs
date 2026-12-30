@@ -85,6 +85,18 @@ impl Session {
                 Event::Client(ClientPacket::VirtualClick(packet)) => {
                     self.menu_packet(&packet).await?;
                 }
+                Event::Client(ClientPacket::UnsupportedCreativeStack) => {
+                    let refresh = harness_protocol::translation::player_inventory_resync();
+                    if self.backend.link.send(&refresh).await.is_err() {
+                        self.recover(true).await?;
+                    }
+                    self.notify(
+                        harness_extension_api::Tone::Warning,
+                        "inventory.creative_unsupported",
+                        &[],
+                    )
+                    .await?;
+                }
                 Event::Client(ClientPacket::Game(packet)) => {
                     self.client_position(&packet);
                     if Self::reserved_channel(&packet)? || self.pack_packet(&packet).await? {

@@ -41,6 +41,7 @@
   "command.player": "<gray>That player is unavailable. Press Tab to see online names.</gray>",
   "command.muted": "<gray>You are muted.</gray>",
   "command.addon": "<gray>That command is temporarily unavailable. Try again shortly.</gray>",
+  "inventory.creative_unsupported": "<gray>This item can’t be used with this server’s Minecraft version.</gray>",
   "form.prompt": "<gray>Reply in chat or type</gray> <aqua>cancel</aqua><gray>.</gray>",
   "form.sign": "<gray>Write on the sign or reply in chat. Type</gray> <aqua>cancel</aqua><gray> to close.</gray>",
   "form.book": "<gray>Right-click the book in your hand, or reply in chat. Type</gray> <aqua>cancel</aqua><gray> to close.</gray>",

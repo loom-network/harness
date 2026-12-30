@@ -37,6 +37,7 @@ mod virtual_window;
 mod world;
 
 pub use chunk_sections::translate_chunk_sections;
+pub use container_click::player_inventory_resync;
 pub use entity_state::Entities;
 pub use java1219::ClientboundState;
 pub use recipes::Book as RecipeBook;
@@ -129,6 +130,13 @@ fn translate_identified(
         let mut output = vec![packet_id];
         output.extend(data);
         return Ok(Some(output));
+    }
+    if matches!(
+        (phase, flow, packet.name),
+        (Phase::Play, Flow::Serverbound, "set_creative_slot")
+    ) && let Encoding::Rewrite(id) = packet.encoding
+    {
+        return item_components::creative::rewrite(id, payload, target);
     }
     let (id, translated) = match packet.encoding {
         Encoding::Same(id) => (
