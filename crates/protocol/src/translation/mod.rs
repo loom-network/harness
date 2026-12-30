@@ -1,14 +1,32 @@
 //! Packet identities for translating a 1.21.6 client against a 1.21.1 backend.
 
 mod chunk_sections;
+mod commands;
 mod configuration;
+mod entity;
+mod entity_state;
+mod inventory;
+mod item_components;
 mod login;
+mod metadata;
+mod metadata_indices;
+mod nbt;
+mod particles;
 mod play;
+mod presentation;
+mod recipes;
 mod registries;
+mod registry_nbt;
+mod registry_packets;
 mod rewrite;
+mod tags;
+mod world;
 
 pub use chunk_sections::translate_chunk_sections;
+pub use entity_state::Entities;
+pub use recipes::Book as RecipeBook;
 pub use registries::{Registry, registry_id};
+pub use registry_packets::supplemental_registries;
 
 use crate::packet::{Fields, varint};
 use anyhow::{Context, Result, bail};
@@ -59,6 +77,25 @@ pub fn identify(phase: Phase, flow: Flow, frame: &[u8]) -> Result<(Packet, &[u8]
 
 pub fn translate(phase: Phase, flow: Flow, frame: &[u8]) -> Result<Option<Vec<u8>>> {
     let (packet, payload) = identify(phase, flow, frame)?;
+    translate_identified(phase, flow, packet, payload)
+}
+
+pub fn translate_identified(
+    phase: Phase,
+    flow: Flow,
+    packet: Packet,
+    payload: &[u8],
+) -> Result<Option<Vec<u8>>> {
+    if matches!(
+        (phase, flow, packet.name),
+        (Phase::Play, Flow::Clientbound, "set_slot")
+    ) && let Encoding::Rewrite(id) = packet.encoding
+    {
+        let (target, data) = inventory::window_slot(payload, id)?;
+        let mut output = vec![target];
+        output.extend(data);
+        return Ok(Some(output));
+    }
     let (id, translated) = match packet.encoding {
         Encoding::Same(id) => (id, rewrite::same_layout(phase, flow, packet.name, payload)?),
         Encoding::Rewrite(id) => (id, rewrite::body(phase, flow, packet.name, payload)?),

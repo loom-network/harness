@@ -111,3 +111,39 @@ fn translates_block_properties_and_rejects_missing_registry_entries() -> anyhow:
     );
     Ok(())
 }
+
+#[test]
+fn translates_command_argument_types_without_changing_the_graph() -> anyhow::Result<()> {
+    let mut tree = vec![0x11, 2, 0, 1, 1, 0x12, 0];
+    crate::packet::string("player", &mut tree);
+    tree.push(53); // 1.21.1 UUID parser.
+    crate::packet::string("minecraft:ask_server", &mut tree);
+    tree.push(0);
+    let mut modern = tree.clone();
+    modern[0] = 0x10;
+    modern[14] = 56; // 1.21.6 UUID parser.
+    assert_eq!(
+        translate(Phase::Play, Flow::Clientbound, &tree)?,
+        Some(modern)
+    );
+    Ok(())
+}
+
+#[test]
+fn translates_teleport_id_and_relative_velocity() -> anyhow::Result<()> {
+    let mut position = vec![0x40];
+    for coordinate in [12.0f64, 70.0, -8.0] {
+        position.extend(coordinate.to_be_bytes());
+    }
+    position.extend(90.0f32.to_be_bytes());
+    position.extend(0.0f32.to_be_bytes());
+    position.extend([5, 0xac, 2]);
+
+    let modern = translate(Phase::Play, Flow::Clientbound, &position)?.unwrap();
+    assert_eq!(&modern[..3], &[0x41, 0xac, 2]);
+    assert_eq!(&modern[3..27], &position[1..25]);
+    assert_eq!(&modern[27..51], &[0; 24]);
+    assert_eq!(&modern[51..59], &position[25..33]);
+    assert_eq!(&modern[59..], &0xa5u32.to_be_bytes());
+    Ok(())
+}

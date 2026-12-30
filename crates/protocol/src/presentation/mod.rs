@@ -1,7 +1,7 @@
 mod components;
 mod dialog;
 mod display;
-pub use dialog::{dialog, dialog_response};
+pub use dialog::{clear_dialog, dialog, dialog_response};
 mod sidebar;
 pub use display::{destroy, display};
 pub use sidebar::{clear_sidebar, sidebar};

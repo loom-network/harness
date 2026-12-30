@@ -1,5 +1,6 @@
 mod backend;
 mod continuity;
+mod dialog;
 mod displays;
 mod editors;
 mod feedback;
@@ -265,6 +266,7 @@ impl Session {
 
     pub(super) async fn reset_ui(&mut self) -> Result<()> {
         self.restore_editor().await?;
+        self.close_native_dialog().await?;
         self.ui.form = None;
         self.ui.resume = None;
         self.clear_scene().await?;

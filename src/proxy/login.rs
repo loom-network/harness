@@ -1,12 +1,13 @@
 use super::{Network, Player, Proxy, SessionGuard, Wire, backend};
 use crate::operations::telemetry::Trace;
+use crate::protocol::client::ClientProtocol;
 use anyhow::{Context, Result, ensure};
 use harness_extension_api::Event;
 
 impl Proxy {
     pub(super) async fn login(
         &self,
-        wire: &mut Wire,
+        (wire, protocol): (&mut Wire, ClientProtocol),
         host: &str,
         network: &Network,
         trace: &mut Trace,
@@ -69,7 +70,7 @@ impl Proxy {
         network.track_commit(&prepared.admission).await?;
         wire.send(&[3, 128, 2]).await?;
         wire.compress(256);
-        wire.send(&prepared.success).await?;
+        protocol.login_success(wire, &prepared.success).await?;
         Ok((player, prepared))
     }
 }

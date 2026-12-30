@@ -14,6 +14,8 @@ pub struct Config {
     pub maintenance: Option<String>,
     #[serde(default)]
     pub offline_fixture: bool,
+    #[serde(default)]
+    pub experimental_protocols: Vec<usize>,
     pub admin_listen: Option<SocketAddr>,
     #[serde(default)]
     pub web: harness_web::Config,
@@ -94,6 +96,12 @@ impl Config {
         ensure!(
             !self.offline_fixture || self.listen.ip().is_loopback(),
             "Offline fixtures require loopback"
+        );
+        ensure!(
+            self.experimental_protocols.iter().all(|&version| {
+                crate::protocol::client::ClientProtocol::experimental(version).is_some()
+            }),
+            "Unknown experimental client protocol"
         );
         ensure!(
             (1..=128).contains(&self.servers.len()),

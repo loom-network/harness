@@ -1,17 +1,17 @@
+use crate::protocol::client::{ClientLink, ClientPacket};
 use crate::protocol::configuration::{Backend, channels};
 use crate::protocol::packet::{command, disconnect};
 use crate::routing::backend::Player;
 use crate::routing::control::Network;
 use crate::routing::runtime::Runtime;
 
-use crate::protocol::wire::Link;
 use anyhow::Result;
 use std::time::{Duration, Instant};
 
 pub struct Session {
     pub runtime: Runtime,
     pub network: Network,
-    pub client: Link,
+    pub client: ClientLink,
     pub player: Player,
     pub backend: Backend,
     pub last_move: Instant,
@@ -24,7 +24,7 @@ pub struct Session {
 
 enum Event {
     Delivery(Box<crate::routing::audience::Delivery>),
-    Client(Vec<u8>),
+    Client(ClientPacket),
     Backend(Vec<u8>),
     Lost,
     Check,
@@ -77,7 +77,10 @@ impl Session {
                         self.present(delivery.presentation).await?;
                     }
                 }
-                Event::Client(packet) => {
+                Event::Client(ClientPacket::Dialog(packet)) => {
+                    self.native_dialog_reply(&packet).await?
+                }
+                Event::Client(ClientPacket::Game(packet)) => {
                     self.client_position(&packet);
                     if Self::reserved_channel(&packet)? || self.pack_packet(&packet).await? {
                         continue;

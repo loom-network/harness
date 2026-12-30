@@ -15,11 +15,12 @@ pub(super) struct Active {
     pub(super) sign: Option<[u8; 9]>,
     pub(super) virtual_sign: Option<super::virtual_editor::Sign>,
     pub(super) book_slot: Option<u8>,
-    deadline: Instant,
+    pub(super) deadline: Instant,
     previous: Option<Menu>,
     chat: bool,
     pub anvil: Option<String>,
     choices: Option<uuid::Uuid>,
+    pub(super) native: Option<uuid::Uuid>,
 }
 
 impl Session {
@@ -29,6 +30,7 @@ impl Session {
             return Ok(());
         }
         self.restore_editor().await?;
+        self.close_native_dialog().await?;
         let previous = self
             .ui
             .window
@@ -48,6 +50,7 @@ impl Session {
             chat: false,
             anvil: None,
             choices: None,
+            native: None,
         });
         self.show_field().await
     }
@@ -124,6 +127,9 @@ impl Session {
 
     pub(super) async fn show_field(&mut self) -> Result<()> {
         self.restore_editor().await?;
+        if self.show_native_dialog().await? {
+            return Ok(());
+        }
         let options = [self.lang("form.yes", &[]), self.lang("form.no", &[])];
         let Some(state) = &mut self.ui.form else {
             return Ok(());
@@ -230,6 +236,7 @@ impl Session {
 
     pub(super) async fn finish_form(&mut self, reason: Option<&str>) -> Result<()> {
         self.restore_editor().await?;
+        self.close_native_dialog().await?;
         let Some(state) = self.ui.form.take() else {
             return Ok(());
         };

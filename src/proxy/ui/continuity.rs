@@ -4,6 +4,7 @@ use anyhow::Result;
 impl Session {
     pub(in crate::proxy) async fn suspend_ui(&mut self) -> Result<()> {
         self.restore_editor().await?;
+        self.close_native_dialog().await?;
         let form = self
             .ui
             .form

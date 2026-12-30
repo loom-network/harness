@@ -20,7 +20,7 @@ impl Session {
         tokio::time::timeout(Duration::from_secs(10), async {
             loop {
                 tokio::select! {
-                    data = self.client.read() => {
+                    data = self.client.read_game() => {
                         let packet = data?;
                         if packet[0] == 0x2b && packet.get(1..17) == Some(pack.id.as_bytes().as_slice()) {
                             match Fields::new(&packet[17..]).int()? {

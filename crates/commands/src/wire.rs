@@ -1,5 +1,6 @@
 use crate::{Argument, Context, Dispatcher, Node};
 use anyhow::{Result, ensure};
+use harness_protocol::command_tree::read_argument_payload;
 use harness_protocol::packet::{Fields, string, varint};
 use std::collections::HashSet;
 
@@ -41,27 +42,7 @@ impl WireNode {
         };
         if flags & 3 == 2 {
             let parser = fields.int()?;
-            match parser {
-                1..=4 => {
-                    let bounds = fields.byte()?;
-                    let width = if parser == 1 || parser == 3 { 4 } else { 8 };
-                    fields.take(width * (bounds & 3).count_ones() as usize)?;
-                }
-                5 => {
-                    fields.int()?;
-                }
-                6 | 30 => {
-                    fields.byte()?;
-                }
-                42 => {
-                    fields.take(4)?;
-                }
-                43..=46 => {
-                    fields.string(32767)?;
-                }
-                0..=53 => {}
-                _ => anyhow::bail!("Unknown argument parser"),
-            }
+            read_argument_payload(fields, parser)?;
             if flags & 16 != 0 {
                 fields.string(32767)?;
             }

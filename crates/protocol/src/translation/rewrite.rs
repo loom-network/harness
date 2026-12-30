@@ -1,4 +1,8 @@
-use super::{Flow, Phase, Registry, registry_id};
+use super::presentation;
+use super::{
+    Flow, Phase, Registry, commands, entity, inventory, particles, registry_id, registry_packets,
+    tags, world,
+};
 use crate::packet::{Fields, varint};
 use anyhow::{Context, Result, bail, ensure};
 use std::borrow::Cow;
@@ -10,8 +14,19 @@ pub(super) fn same_layout<'a>(
     payload: &'a [u8],
 ) -> Result<Cow<'a, [u8]>> {
     let (size, registry) = match (phase, flow, name) {
+        (Phase::Configuration, Flow::Clientbound, "registry_data") => {
+            return Ok(
+                registry_packets::rewrite(payload)?.map_or(Cow::Borrowed(payload), Cow::Owned)
+            );
+        }
+        (Phase::Configuration | Phase::Play, Flow::Clientbound, "tags") => {
+            return Ok(tags::rewrite(payload)?.map_or(Cow::Borrowed(payload), Cow::Owned));
+        }
         (Phase::Play, Flow::Clientbound, "block_change") => (8, Registry::BlockState),
         (Phase::Play, Flow::Clientbound, "block_action") => (10, Registry::Block),
+        (Phase::Play, Flow::Clientbound, "tile_entity_data") => {
+            return world::block_entity(payload).map(Cow::Owned);
+        }
         _ => return Ok(Cow::Borrowed(payload)),
     };
     let mut fields = Fields::new(payload);
@@ -81,6 +96,17 @@ pub(super) fn body<'a>(
             ensure!(difficulty <= 3, "Invalid difficulty");
             Ok(Cow::Owned(vec![difficulty as u8]))
         }
+        (Phase::Play, Flow::Serverbound, "entity_action") => {
+            let mut fields = Fields::new(payload);
+            let mut output = Vec::with_capacity(payload.len());
+            varint(fields.int()?, &mut output);
+            let action = fields.int()?;
+            ensure!(action <= 6, "Invalid 1.21.6 player action");
+            varint(action + 2, &mut output);
+            varint(fields.int()?, &mut output);
+            fields.finish()?;
+            Ok(Cow::Owned(output))
+        }
         (Phase::Play, Flow::Clientbound, "difficulty") => {
             ensure!(
                 payload.len() == 2 && payload[0] <= 3 && payload[1] <= 1,
@@ -100,8 +126,50 @@ pub(super) fn body<'a>(
             Ok(Cow::Borrowed(payload))
         }
         (Phase::Play, Flow::Clientbound, "update_time") => world_time(payload),
+        (Phase::Play, Flow::Clientbound, "login") => world::spawn(payload, true).map(Cow::Owned),
+        (Phase::Play, Flow::Clientbound, "respawn") => world::spawn(payload, false).map(Cow::Owned),
+        (Phase::Play, Flow::Clientbound, "position") => world::position(payload).map(Cow::Owned),
+        (Phase::Play, Flow::Clientbound, "map_chunk") => world::chunk(payload).map(Cow::Owned),
+        (Phase::Play, Flow::Clientbound, "world_particles") => {
+            particles::world(payload).map(Cow::Owned)
+        }
+        (Phase::Play, Flow::Clientbound, "entity_update_attributes") => {
+            entity::attributes(payload).map(Cow::Owned)
+        }
+        (Phase::Play, Flow::Clientbound, "advancements") => {
+            presentation::advancements(payload).map(Cow::Owned)
+        }
+        (Phase::Play, Flow::Clientbound, "teams") => presentation::team(payload).map(Cow::Owned),
+        (Phase::Play, Flow::Clientbound, "declare_commands") => {
+            commands::rewrite(payload).map(Cow::Owned)
+        }
+        (Phase::Play, Flow::Clientbound, "window_items") => {
+            inventory::window_items(payload).map(Cow::Owned)
+        }
+        (Phase::Play, Flow::Clientbound, "entity_equipment") => {
+            inventory::equipment(payload).map(Cow::Owned)
+        }
+        (
+            Phase::Play,
+            Flow::Clientbound,
+            "close_window" | "craft_progress_bar" | "open_horse_window",
+        ) => clientbound_container(payload).map(Cow::Owned),
+        (Phase::Play, Flow::Serverbound, "close_window") => {
+            let mut fields = Fields::new(payload);
+            let window = u8::try_from(fields.int()?)?;
+            fields.finish()?;
+            Ok(Cow::Owned(vec![window]))
+        }
         _ => bail!("Missing {phase:?} {flow:?} conversion for {name}"),
     }
+}
+
+fn clientbound_container(payload: &[u8]) -> Result<Vec<u8>> {
+    let mut fields = Fields::new(payload);
+    let mut output = Vec::with_capacity(payload.len() + 1);
+    varint(fields.byte()?.into(), &mut output);
+    output.extend_from_slice(fields.rest());
+    Ok(output)
 }
 
 fn movement(payload: &[u8], size: usize) -> Result<Cow<'_, [u8]>> {

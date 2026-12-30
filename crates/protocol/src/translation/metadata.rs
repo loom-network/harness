@@ -1,0 +1,124 @@
+use super::{Flow, Registry, inventory, nbt, particles, registry_id};
+use crate::packet::{Fields, varint};
+use anyhow::{Context, Result, bail, ensure};
+
+pub(super) fn values(fields: &mut Fields<'_>, indices: &[i8], output: &mut Vec<u8>) -> Result<()> {
+    loop {
+        let index = fields.byte()?;
+        if index == 0xff {
+            output.push(0xff);
+            break;
+        }
+        let kind = fields.int()?;
+        if let Some(-1) = indices.get(usize::from(index)) {
+            value(kind, fields, &mut Vec::new())?;
+            continue;
+        }
+        output.push(
+            indices
+                .get(usize::from(index))
+                .map_or(index, |mapped| *mapped as u8),
+        );
+        varint(
+            match kind {
+                0..=22 => kind,
+                23 => 24,
+                24 => 26,
+                25..=30 => kind + 4,
+                _ => bail!("Unknown legacy metadata type {kind}"),
+            },
+            output,
+        );
+        value(kind, fields, output)?;
+    }
+    Ok(())
+}
+
+fn value(kind: usize, fields: &mut Fields<'_>, output: &mut Vec<u8>) -> Result<()> {
+    match kind {
+        0 | 8 => output.push(fields.byte()?),
+        1 | 12 | 20..=22 | 24 | 27 | 28 => varint(fields.int()?, output),
+        2 => copy_long(fields, output)?,
+        3 => output.extend_from_slice(fields.take(4)?),
+        4 => copy_string(fields, output)?,
+        5 | 16 => output.extend_from_slice(nbt::anonymous(fields)?),
+        6 | 11 | 13 | 25 => {
+            let present = fields.byte()?;
+            ensure!(present <= 1, "Invalid optional metadata flag");
+            output.push(present);
+            if present == 1 {
+                match kind {
+                    6 => output.extend_from_slice(nbt::anonymous(fields)?),
+                    11 => output.extend_from_slice(fields.take(8)?),
+                    13 => output.extend_from_slice(fields.take(16)?),
+                    25 => {
+                        copy_string(fields, output)?;
+                        output.extend_from_slice(fields.take(8)?);
+                    }
+                    _ => unreachable!(),
+                }
+            }
+        }
+        7 => inventory::slot(fields, output, 0)?,
+        9 | 29 => output.extend_from_slice(fields.take(12)?),
+        10 => output.extend_from_slice(fields.take(8)?),
+        14 | 15 => {
+            let id = fields.int()?;
+            let mapped = if kind == 15 && id == 0 {
+                0
+            } else {
+                let offset = usize::from(kind == 15);
+                registry_id(Registry::BlockState, Flow::Clientbound, id - offset)
+                    .context("Unknown metadata block state")?
+                    + offset
+            };
+            varint(mapped, output);
+        }
+        17 => particles::particle(fields, output)?,
+        18 => {
+            let count = fields.int()?;
+            ensure!(
+                count <= fields.rest().len(),
+                "Invalid metadata particle count"
+            );
+            varint(count, output);
+            for _ in 0..count {
+                particles::particle(fields, output)?;
+            }
+        }
+        19 => {
+            for _ in 0..3 {
+                varint(fields.int()?, output);
+            }
+        }
+        23 | 26 => {
+            let holder = fields.int()?;
+            ensure!(
+                holder > 0,
+                "Inline legacy entity variants require a registry entry"
+            );
+            varint(if kind == 23 { holder - 1 } else { holder }, output);
+        }
+        30 => output.extend_from_slice(fields.take(16)?),
+        _ => bail!("Unknown legacy metadata type {kind}"),
+    }
+    Ok(())
+}
+
+fn copy_long(fields: &mut Fields<'_>, output: &mut Vec<u8>) -> Result<()> {
+    for _ in 0..10 {
+        let byte = fields.byte()?;
+        output.push(byte);
+        if byte < 128 {
+            return Ok(());
+        }
+    }
+    bail!("Invalid metadata VarLong")
+}
+
+fn copy_string(fields: &mut Fields<'_>, output: &mut Vec<u8>) -> Result<()> {
+    let start = fields.rest();
+    fields.string(32767)?;
+    output.extend_from_slice(&start[..start.len() - fields.rest().len()]);
+    Ok(())
+}

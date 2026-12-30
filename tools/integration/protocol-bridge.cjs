@@ -1,0 +1,118 @@
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const mc = require("../../../loom/tools/stress/build/node_modules/minecraft-protocol");
+const { connect, waitFor } = require("./client.cjs");
+const {
+  crash, createFixture, host, proxyPort, ready, serveProxy, start, stop,
+} = require("./recovery/fixture.cjs");
+const { relay } = require("./recovery/relay.cjs");
+const { install, verifyModern, verifyLegacy } = require("./protocol-dialog.cjs");
+
+function connectModern() {
+  const client = mc.createClient({
+    host,
+    port: proxyPort,
+    version: "1.21.6",
+    auth: "offline",
+    username: "ModernBridge",
+  });
+  client.on("error", error => console.error(error));
+  client.on("disconnect", packet => console.error("Login disconnect", packet.reason));
+  client.on("kick_disconnect", packet => console.error("Play disconnect", packet.reason));
+  client.on("ping", packet => client.write("pong", packet));
+  client.on("position", packet => {
+    client.write("teleport_confirm", { teleportId: packet.teleportId });
+    client.write("position", { x: packet.x, y: packet.y, z: packet.z, flags: 1 });
+    client.write("player_loaded", {});
+  });
+  client.on("chunk_batch_finished", () =>
+    client.write("chunk_batch_received", { chunksPerTick: 10 }));
+  return client;
+}
+
+function entered(client, server) {
+  const world = new Promise((resolve, reject) => {
+    const remaining = new Set(["position", "map_chunk", "declare_commands"]);
+    let started = false;
+    function finish(error) {
+      clearTimeout(timer);
+      client.off("packet", received);
+      client.off("end", closed);
+      if (error) reject(error);
+      else resolve();
+    }
+    function received(_packet, { name }) {
+      if (name === "login") started = true;
+      if (started && remaining.delete(name) && remaining.size === 0) finish();
+    }
+    function closed() {
+      finish(new Error("Disconnected before " + server + " sent " + [...remaining].join(", ")));
+    }
+    const timer = setTimeout(closed, 15000);
+    client.on("packet", received);
+    client.once("end", closed);
+  });
+  return Promise.all([
+    waitFor(client, "Connected to " + server),
+    world,
+  ]);
+}
+
+async function modern() {
+  const client = connectModern();
+  try {
+    await entered(client, "hub");
+    const transfer = entered(client, "survival");
+    client.write("chat_command", { command: "server survival" });
+    await transfer;
+    console.log("1.21.6 entered both 1.21.1 Loom worlds and received their command trees");
+    await verifyModern(client);
+  } finally {
+    client.end();
+  }
+}
+
+async function legacy() {
+  const client = connect("LegacyBridge", "hub.test", proxyPort);
+  try {
+    await entered(client, "hub");
+    const transfer = entered(client, "survival");
+    client.write("chat_command", { command: "server survival" });
+    await transfer;
+    console.log("1.21.1 connected and switched through the same listener");
+    await verifyLegacy(client);
+  } finally {
+    client.end();
+  }
+}
+
+async function run() {
+  const fixture = createFixture();
+  install(fixture.root);
+  const config = fs.readFileSync(fixture.file, "utf8");
+  fs.writeFileSync(fixture.file, "experimental_protocols = [771]\n" + config);
+  const relays = [];
+  let proxy;
+  try {
+    for (const server of Object.values(fixture.servers)) {
+      relays.push(await relay(server));
+      start(server);
+    }
+    await Promise.all(Object.values(fixture.servers).map(server => ready(server)));
+    proxy = await serveProxy(fixture.file, fixture.env);
+    proxy.stderr.setEncoding("utf8").on("data", data => process.stderr.write(data));
+    const pong = await mc.ping({ host, port: proxyPort, version: "1.21.6" });
+    assert.equal(pong.version.protocol, 771);
+    await modern();
+    await legacy();
+  } finally {
+    if (proxy) await crash(proxy);
+    await Promise.all(Object.values(fixture.servers).filter(server => server.child).map(stop));
+    relays.forEach(service => service.close());
+  }
+}
+
+run().catch(error => {
+  console.error(error);
+  process.exitCode = 1;
+});

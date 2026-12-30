@@ -12,7 +12,11 @@ mod ui;
 mod world;
 use crate::{
     operations::telemetry,
-    protocol::{auth, configuration, packet, wire},
+    protocol::{
+        auth,
+        client::{ClientLink, ClientProtocol},
+        configuration, packet, wire,
+    },
     routing::{backend, control, runtime},
 };
 use anyhow::{Result, ensure};
@@ -103,7 +107,11 @@ impl Proxy {
         let state = fields.int()?;
         fields.finish()?;
         if state == 1 {
-            return timeout(Duration::from_secs(5), self.status(&mut wire, &host)).await?;
+            return timeout(
+                Duration::from_secs(5),
+                self.status(&mut wire, &host, version),
+            )
+            .await?;
         }
         ensure!(
             state == 2 || (state == 3 && self.runtime.snapshot().cluster.is_some()),
@@ -119,16 +127,24 @@ impl Proxy {
                 .send(&text(0, &network.config.lang.plain("login.draining")))
                 .await;
         }
-        if version != 767 {
+        let Some(protocol) =
+            ClientProtocol::from_handshake(version, &network.config.experimental_protocols)
+        else {
             return wire
                 .send(&text(0, &network.config.lang.plain("login.version")))
                 .await;
-        }
+        };
         let mut trace = network.telemetry.begin(network.revision, "login", "");
         let mut guard = None;
         let result = timeout(
             Duration::from_secs(20),
-            self.login(&mut wire, &host, &network, &mut trace, &mut guard),
+            self.login(
+                (&mut wire, protocol),
+                &host,
+                &network,
+                &mut trace,
+                &mut guard,
+            ),
         )
         .await;
         if !matches!(result, Ok(Ok(_)))
@@ -158,7 +174,7 @@ impl Proxy {
                     .await;
             }
         };
-        let mut client = wire.into_link();
+        let mut client = ClientLink::new(wire, protocol);
         let id = prepared.id.clone();
         let admission = prepared.admission.clone();
         trace.stage("configuration");
@@ -220,9 +236,12 @@ impl Proxy {
         result
     }
 
-    async fn status(&self, wire: &mut Wire, host: &str) -> Result<()> {
+    async fn status(&self, wire: &mut Wire, host: &str, version: usize) -> Result<()> {
         ensure!(wire.read().await? == [0], "Invalid status request");
         let network = self.runtime.snapshot();
+        let protocol =
+            ClientProtocol::from_handshake(version, &network.config.experimental_protocols)
+                .unwrap_or(ClientProtocol::Java1211);
         let route = network.route(host);
         let online = self.active.lock().unwrap().len();
         let max: u32 = network
@@ -233,7 +252,7 @@ impl Proxy {
             .map(|(health, _)| health.capacity)
             .sum();
         let json = serde_json::json!({
-            "version":{"name":"1.21.1","protocol":767},
+            "version":{"name":protocol.name(),"protocol":protocol.version()},
             "players":{"max":max,"online":online},
             "description":{"text":format!("Harness | {route}")},
             "enforcesSecureChat":false

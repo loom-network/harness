@@ -63,13 +63,13 @@ fn control(field: &Field, packet: &mut Vec<u8>) -> Result<()> {
     Ok(())
 }
 
-fn action(key: &str, label: &str, id: &str, packet: &mut Vec<u8>) -> Result<()> {
+fn action(key: &str, label: &str, kind: &str, id: &str, packet: &mut Vec<u8>) -> Result<()> {
     packet.push(10);
     utf(key, packet)?;
     named("label", label, packet)?;
     packet.push(10);
     utf("action", packet)?;
-    named("type", "minecraft:dynamic/custom", packet)?;
+    named("type", kind, packet)?;
     named("id", id, packet)?;
     packet.extend([0, 0]);
     Ok(())
@@ -102,17 +102,23 @@ pub fn dialog(protocol: u32, form: &Form, token: Uuid) -> Result<Option<Vec<u8>>
     action(
         "yes",
         "Submit",
+        "minecraft:dynamic/custom",
         &format!("harness:submit/{token}"),
         &mut packet,
     )?;
     action(
         "no",
         "Cancel",
+        "minecraft:custom",
         &format!("harness:cancel/{token}"),
         &mut packet,
     )?;
     packet.push(0);
     Ok(Some(packet))
+}
+
+pub fn clear_dialog(protocol: u32) -> Option<[u8; 2]> {
+    (protocol == PROTOCOL).then_some([0x84, 0x01])
 }
 
 fn nbt_string<'a>(fields: &mut Fields<'a>) -> Result<&'a str> {
@@ -133,6 +139,8 @@ pub fn dialog_response(
     let mut fields = Fields::new(&packet[1..]);
     let id = fields.string(128)?;
     if id == format!("harness:cancel/{token}") {
+        ensure!(fields.byte()? == 0, "Unexpected cancel payload");
+        fields.finish()?;
         return Ok(None);
     }
     ensure!(
@@ -194,4 +202,13 @@ fn native_dialog_accepts_matching_token_only() {
         .unwrap();
     assert_eq!(values["enabled"], harness_ui::form::Value::Bool(true));
     assert!(dialog_response(771, &form, Uuid::new_v4(), &result).is_err());
+
+    let mut cancel = vec![0x41];
+    crate::packet::string(&format!("harness:cancel/{token}"), &mut cancel);
+    cancel.push(0);
+    assert!(
+        dialog_response(771, &form, token, &cancel)
+            .unwrap()
+            .is_none()
+    );
 }

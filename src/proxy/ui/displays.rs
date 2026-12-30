@@ -18,7 +18,7 @@ pub(super) struct Entity {
 }
 
 impl Entity {
-    async fn remove(self, client: &mut crate::protocol::wire::Link) -> Result<()> {
+    async fn remove(self, client: &mut crate::protocol::client::ClientLink) -> Result<()> {
         client.send(&wire::destroy(self.id, self.hitbox)).await?;
         if let Some(profile) = self.profile {
             client.send(&wire::remove_profile(profile)).await?;

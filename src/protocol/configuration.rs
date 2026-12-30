@@ -1,7 +1,9 @@
+use crate::protocol::client::ClientLink;
 use crate::protocol::packet::{Fields, disconnect, string};
 use crate::protocol::wire::Link;
 use crate::routing::backend::{Player, Prepared};
 use anyhow::{Context, Result, bail, ensure};
+use harness_protocol::translation::Phase;
 use std::time::Duration;
 use tokio::time::timeout;
 
@@ -45,7 +47,7 @@ async fn replay_channels(player: &Player, backend: &mut Backend) -> Result<()> {
 }
 
 pub async fn configure(
-    client: &mut Link,
+    client: &mut ClientLink,
     player: &mut Player,
     prepared: Prepared,
     switching: bool,
@@ -64,17 +66,18 @@ pub async fn configure(
         }
         client.send(&[0x69]).await?;
         loop {
-            let packet = client.read().await?;
+            let packet = client.read_game().await?;
             if packet == [0x0c] {
                 break;
             }
         }
     } else {
         ensure!(
-            client.read().await? == [3],
+            client.read_game().await? == [3],
             "Expected login acknowledgement"
         );
     }
+    client.set_phase(Phase::Configuration);
     backend.link.send(&[3]).await?;
     if switching {
         replay_channels(player, &mut backend).await?;
@@ -82,7 +85,7 @@ pub async fn configure(
     let mut finished = false;
     loop {
         tokio::select! {
-            data = client.read() => {
+            data = client.read_game() => {
                 let packet = data?;
                 if packet[0] == 0 {
                     player.update_settings(&packet)?;
@@ -123,6 +126,7 @@ pub async fn configure(
             }
         }
     }
+    client.set_phase(Phase::Play);
     let packet = timeout(Duration::from_secs(10), backend.link.read()).await??;
     if packet[0] == 0x1d {
         client.send(&packet).await?;
