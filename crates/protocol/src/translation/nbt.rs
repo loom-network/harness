@@ -1,3 +1,5 @@
+pub(super) mod tree;
+
 use crate::packet::Fields;
 use anyhow::{Result, bail, ensure};
 

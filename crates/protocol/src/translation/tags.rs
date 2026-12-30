@@ -1,4 +1,4 @@
-use super::{Flow, Registry, Target};
+use super::{Flow, Registry, Target, java264};
 use crate::packet::{Fields, string, varint};
 use anyhow::{Result, ensure};
 
@@ -52,5 +52,10 @@ pub(super) fn rewrite(payload: &[u8], target: Target) -> Result<Option<Vec<u8>>>
         }
     }
     fields.finish()?;
+    if target >= Target::Java264
+        && let Some(completed) = java264::tags::fill_missing(&output)?
+    {
+        return Ok(Some(completed));
+    }
     Ok(changed.then_some(output))
 }

@@ -1,5 +1,6 @@
 use super::{Network, Player, Proxy, SessionGuard, Wire, backend};
 use crate::operations::telemetry::Trace;
+use crate::protocol::auth::apply_compression;
 use crate::protocol::client::ClientProtocol;
 use anyhow::{Context, Result, ensure};
 use harness_extension_api::Event;
@@ -15,7 +16,7 @@ impl Proxy {
     ) -> Result<(Player, backend::Prepared)> {
         let profile = self
             .auth
-            .login(wire, network.config.offline_fixture)
+            .login(wire, network.config.offline_fixture, protocol.version())
             .await?;
         trace.player(profile.player);
         ensure!(
@@ -69,6 +70,9 @@ impl Proxy {
             .await?;
         network.track_commit(&prepared.admission).await?;
         wire.send(&[3, 128, 2]).await?;
+        if protocol.version() >= 778 {
+            apply_compression(wire).await?;
+        }
         wire.compress(256);
         protocol.login_success(wire, &prepared.success).await?;
         Ok((player, prepared))

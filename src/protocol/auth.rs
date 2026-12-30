@@ -1,3 +1,6 @@
+mod modern_keys;
+mod modern_transport;
+
 use crate::protocol::packet::{Fields, string, varint};
 use crate::protocol::wire::Wire;
 use crate::routing::control::Property;
@@ -10,6 +13,8 @@ use std::sync::Arc;
 use std::time::Duration;
 use subtle::ConstantTimeEq;
 use uuid::Uuid;
+
+pub(crate) use modern_transport::apply_compression;
 
 #[derive(Clone, Deserialize)]
 pub struct Profile {
@@ -73,7 +78,7 @@ impl Authenticator {
         })
     }
 
-    pub async fn login(&self, wire: &mut Wire, fixture: bool) -> Result<Profile> {
+    pub async fn login(&self, wire: &mut Wire, fixture: bool, protocol: u32) -> Result<Profile> {
         let packet = wire.read().await?;
         let mut fields = Fields::new(&packet);
         ensure!(fields.byte()? == 0, "Expected login start");
@@ -86,6 +91,9 @@ impl Authenticator {
         fields.finish()?;
         if fixture {
             return Ok(offline(name));
+        }
+        if protocol >= 778 {
+            return self.login_modern(wire, &name, protocol).await;
         }
         let mut token = [0; 4];
         OsRng.fill_bytes(&mut token);
@@ -121,17 +129,21 @@ impl Authenticator {
                 .finalize()
                 .into(),
         );
+        self.verified_profile(&name, &hash).await
+    }
+
+    async fn verified_profile(&self, name: &str, hash: &str) -> Result<Profile> {
         let response = self
             .http
             .get(&self.session_url)
-            .query(&[("username", &name), ("serverId", &hash)])
+            .query(&[("username", name), ("serverId", hash)])
             .send()
             .await?
             .error_for_status()?;
         ensure!(response.status() == 200, "Session not verified");
         let profile: Profile = response.json().await?;
         ensure!(
-            profile.name.eq_ignore_ascii_case(&name) && !profile.player.is_nil(),
+            profile.name.eq_ignore_ascii_case(name) && !profile.player.is_nil(),
             "Invalid profile"
         );
         Ok(profile)
@@ -178,7 +190,7 @@ mod tests {
         .unwrap();
         let mut server = Wire::new(listener.accept().await.unwrap().0).unwrap();
         let task = tokio::spawn(async move {
-            let profile = auth.login(&mut server, false).await.unwrap();
+            let profile = auth.login(&mut server, false, 767).await.unwrap();
             server.send(&[3, 128, 2]).await.unwrap();
             profile
         });

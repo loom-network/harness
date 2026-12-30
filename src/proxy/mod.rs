@@ -99,10 +99,14 @@ impl Proxy {
         let mut fields = Fields::new(&handshake);
         ensure!(fields.byte()? == 0, "Expected handshake");
         let version = fields.int()?;
-        let host = fields
-            .string(255)?
-            .trim_end_matches('.')
-            .to_ascii_lowercase();
+        let address = fields.string(if version >= 778 { 4096 } else { 255 })?;
+        let host = if version >= 778 {
+            address.split_once('?').map_or(address, |(host, _)| host)
+        } else {
+            address
+        };
+        ensure!(host.len() <= 255, "Invalid handshake hostname");
+        let host = host.trim_end_matches('.').to_ascii_lowercase();
         fields.take(2)?;
         let state = fields.int()?;
         fields.finish()?;

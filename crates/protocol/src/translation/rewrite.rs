@@ -1,7 +1,7 @@
 use super::presentation;
 use super::{
-    Flow, Phase, Registry, Target, commands, entity, inventory, particles, registry_packets, tags,
-    world,
+    Flow, Phase, Registry, Target, chunk_sections, commands, entity, inventory, particles,
+    registry_packets, tags, world,
 };
 use crate::packet::{Fields, varint};
 use anyhow::{Context, Result, bail, ensure};
@@ -21,6 +21,12 @@ pub(super) fn same_layout<'a>(
         }
         (Phase::Configuration | Phase::Play, Flow::Clientbound, "tags") => {
             return Ok(tags::rewrite(payload, target)?.map_or(Cow::Borrowed(payload), Cow::Owned));
+        }
+        (Phase::Play, Flow::Clientbound, "update_light") if target >= Target::Java263 => {
+            return world::light_update(payload).map(Cow::Owned);
+        }
+        (Phase::Play, Flow::Clientbound, "chunk_biomes") if target >= Target::Java264 => {
+            return chunk_sections::biomes::packet(payload).map(Cow::Owned);
         }
         (Phase::Play, Flow::Clientbound, "block_change") => (8, Registry::BlockState),
         (Phase::Play, Flow::Clientbound, "block_action") => (10, Registry::Block),
@@ -143,7 +149,7 @@ pub(super) fn body<'a>(
         }
         (Phase::Play, Flow::Clientbound, "teams") => presentation::team(payload).map(Cow::Owned),
         (Phase::Play, Flow::Clientbound, "declare_commands") => {
-            commands::rewrite(payload).map(Cow::Owned)
+            commands::rewrite(payload, target).map(Cow::Owned)
         }
         (Phase::Play, Flow::Clientbound, "window_items") => {
             inventory::window_items(payload, target).map(Cow::Owned)

@@ -6,8 +6,8 @@ mod play;
 pub(super) mod typed_item;
 
 use super::{
-    Encoding, Flow, Packet, Phase, Target, banner_tags::BannerTags, java261, java262, java12111,
-    packet_table::Tables, world,
+    Encoding, Flow, Packet, Phase, Target, banner_tags::BannerTags, java261, java262, java263,
+    java264, java12111, packet_table::Tables, world,
 };
 use crate::packet::{Fields, string, varint};
 use anyhow::{Context, Result, bail};
@@ -123,6 +123,12 @@ impl ClientboundState {
         if target >= Target::Java262 {
             output = java262::publish(phase, output, self.encrypted)?;
         }
+        if target >= Target::Java263 {
+            output = java263::publish(phase, output)?;
+        }
+        if target >= Target::Java264 {
+            output = java264::publish(phase, output)?;
+        }
         Ok(Cow::Owned(output))
     }
 }
@@ -138,6 +144,22 @@ impl Target {
         if self < Self::Java1219 {
             return Ok(Some(frame));
         }
+        let frame = if self >= Self::Java264 {
+            let Some(frame) = java264::read(phase, frame)? else {
+                return Ok(None);
+            };
+            frame
+        } else {
+            frame
+        };
+        let frame = if self >= Self::Java263 {
+            let Some(frame) = java263::read(phase, frame)? else {
+                return Ok(None);
+            };
+            frame
+        } else {
+            frame
+        };
         let frame = if self >= Self::Java261 {
             let Some(frame) = java261::read(phase, frame, sneaking)? else {
                 return Ok(None);

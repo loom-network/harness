@@ -15,8 +15,9 @@ const registries = {
   ATTRIBUTES: "attributes",
   BLOCK_ENTITIES: "blockentities",
   ITEM_COMPONENTS: "data_component_type",
+  COMMAND_ARGUMENTS: "argumenttypes",
 };
-const clientboundOnly = new Set(["ATTRIBUTES", "BLOCK_ENTITIES", "ITEM_COMPONENTS"]);
+const clientboundOnly = new Set(["ATTRIBUTES", "BLOCK_ENTITIES", "ITEM_COMPONENTS", "COMMAND_ARGUMENTS"]);
 
 function forward(mapping, offset) {
   return mapping.ids.flatMap((target, source) => {

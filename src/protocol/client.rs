@@ -19,6 +19,9 @@ impl ClientProtocol {
             774 => Some(Self::Bridged(Target::Java12111)),
             775 => Some(Self::Bridged(Target::Java261)),
             776 => Some(Self::Bridged(Target::Java262)),
+            777 => Some(Self::Bridged(Target::Java263)),
+            778 => Some(Self::Bridged(Target::Java264)),
+            779 => Some(Self::Bridged(Target::Java2641)),
             _ => None,
         }
     }
@@ -42,6 +45,9 @@ impl ClientProtocol {
             Self::Bridged(Target::Java12111) => 774,
             Self::Bridged(Target::Java261) => 775,
             Self::Bridged(Target::Java262) => 776,
+            Self::Bridged(Target::Java263) => 777,
+            Self::Bridged(Target::Java264) => 778,
+            Self::Bridged(Target::Java2641) => 779,
         }
     }
 
@@ -54,6 +60,9 @@ impl ClientProtocol {
             Self::Bridged(Target::Java12111) => "1.21.11",
             Self::Bridged(Target::Java261) => "26.1–26.1.2",
             Self::Bridged(Target::Java262) => "26.2",
+            Self::Bridged(Target::Java263) => "26.3",
+            Self::Bridged(Target::Java264) => "26.4",
+            Self::Bridged(Target::Java2641) => "26.4.1",
         }
     }
 

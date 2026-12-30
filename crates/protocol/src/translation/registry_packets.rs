@@ -2,7 +2,7 @@ mod append;
 mod jukebox;
 mod wolf;
 
-use super::{Target, java261, java12111, nbt, registry_nbt};
+use super::{Target, java261, java263, java264, java12111, nbt, registry_nbt};
 use crate::packet::{Fields, string, varint};
 use anyhow::{Result, ensure};
 use std::sync::OnceLock;
@@ -52,10 +52,27 @@ impl Target {
         };
         let specific = match self {
             Self::Java12111 => java12111::TIMELINE,
-            Self::Java261 | Self::Java262 => java261::REGISTRIES,
+            Self::Java261 | Self::Java262 | Self::Java263 | Self::Java264 | Self::Java2641 => {
+                java261::REGISTRIES
+            }
             _ => &[],
         };
-        modern.iter().chain(specific).copied()
+        let later = if self >= Self::Java263 {
+            java263::registry::ADDITIONAL
+        } else {
+            &[]
+        };
+        let latest = if self >= Self::Java264 {
+            java264::REGISTRIES
+        } else {
+            &[]
+        };
+        modern
+            .iter()
+            .chain(specific)
+            .chain(later)
+            .chain(latest)
+            .copied()
     }
 }
 

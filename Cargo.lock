@@ -1182,6 +1182,7 @@ version = "0.1.0"
 dependencies = [
  "anyhow",
  "axum",
+ "data-encoding",
  "harness-assets",
  "harness-commands",
  "harness-coordination",
@@ -1194,6 +1195,7 @@ dependencies = [
  "md5",
  "rand 0.8.8",
  "reqwest",
+ "ring",
  "rsa",
  "serde",
  "serde_json",

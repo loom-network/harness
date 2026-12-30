@@ -12,6 +12,8 @@ mod java12111;
 mod java1219;
 mod java261;
 mod java262;
+mod java263;
+mod java264;
 mod login;
 mod metadata;
 mod metadata_indices;

@@ -1,3 +1,4 @@
+pub(super) mod biomes;
 mod fluids;
 
 use super::{Flow, Registry, Target};
@@ -38,7 +39,11 @@ impl Target {
                 output[fluid_offset..fluid_offset + 2]
                     .copy_from_slice(&(fluid_count as u16).to_be_bytes());
             }
-            palette(&mut input, Palette::Biomes, &mut output, self)?;
+            if self >= Self::Java264 {
+                biomes::expand(&mut input, &mut output)?;
+            } else {
+                palette(&mut input, Palette::Biomes, &mut output, self)?;
+            }
         }
         Ok(output)
     }
@@ -91,7 +96,13 @@ fn palette(
     let width = usize::from(input.byte()?);
     ensure!(kind.valid_width(width), "Invalid chunk palette width");
     let count_fluids = matches!(kind, Palette::Blocks) && target >= Target::Java261;
-    output.push(width as u8);
+    let expanded_width =
+        if matches!(kind, Palette::Blocks) && width == 15 && target >= Target::Java263 {
+            16
+        } else {
+            width
+        };
+    output.push(expanded_width as u8);
     if width == 0 {
         let id = input.int()?;
         varint(kind.map_id(id, target)?, output);
@@ -124,7 +135,7 @@ fn palette(
     ensure!(input.int()? == words, "Invalid chunk palette word count");
     let packed = input.take(words * 8)?;
     if !local && matches!(kind, Palette::Blocks) {
-        return translate_direct_blocks(packed, width, output, target);
+        return translate_direct_blocks(packed, width, expanded_width, output, target);
     }
     output.extend_from_slice(packed);
     if count_fluids && local_fluids.contains(&true) {
@@ -136,11 +147,17 @@ fn palette(
 fn translate_direct_blocks(
     packed: &[u8],
     width: usize,
+    expanded_width: usize,
     output: &mut Vec<u8>,
     target: Target,
 ) -> Result<usize> {
     let per_word = 64 / width;
+    ensure!(
+        per_word == 64 / expanded_width,
+        "Direct palette packing changed"
+    );
     let mask = (1u64 << width) - 1;
+    let output_mask = (1u64 << expanded_width) - 1;
     let mut blocks_left = BLOCKS_PER_SECTION;
     let mut fluid_count = 0;
     for bytes in packed.as_chunks::<8>().0 {
@@ -155,10 +172,10 @@ fn translate_direct_blocks(
             }
             let mapped = Palette::Blocks.map_id(state, target)? as u64;
             ensure!(
-                mapped <= mask,
+                mapped <= output_mask,
                 "Block state exceeds direct palette width"
             );
-            translated |= mapped << shift;
+            translated |= mapped << (offset * expanded_width);
         }
         output.extend_from_slice(&translated.to_be_bytes());
         blocks_left -= count;
@@ -233,6 +250,16 @@ mod tests {
         );
         assert_eq!(&output[output.len() - 2..], &[0, 7]);
 
+        let output = Target::Java263.chunk_sections(&legacy)?;
+        assert_eq!(&output[..5], &[0x10, 0, 0x10, 0, 16]);
+        let state = Target::Java263
+            .registry_id(Registry::BlockState, Flow::Clientbound, 84)
+            .unwrap();
+        let first_word = u64::from_be_bytes(output[5..13].try_into()?);
+        assert_eq!(
+            first_word,
+            (state as u64) * (1 + (1 << 16) + (1 << 32) + (1 << 48))
+        );
         Ok(())
     }
 }

@@ -86,9 +86,12 @@ pub(super) fn rewrite(
     match (legacy, modern) {
         (14, None) => patch.hidden.extend(ADDITIONAL_TOOLTIP_COMPONENTS),
         (15, None) => patch.hide_all = true,
+        (25, _) if target >= Target::Java263 => {
+            fields.take(4)?;
+        }
         (_, Some(component)) => {
             patch.count += 1;
-            patch.bytes.push(component_id(component, target)?);
+            varint(component_id(component, target)?, &mut patch.bytes);
             payload(legacy, component, fields, patch, depth, target)?;
         }
         _ => bail!("No equivalent for item component {legacy}"),
@@ -107,29 +110,32 @@ pub(super) fn finish(
         patch.hidden.sort_unstable();
         patch.hidden.dedup();
         patch.count += 1;
-        patch.bytes.extend([
-            component_id(TOOLTIP_DISPLAY, target)?,
-            u8::from(patch.hide_all),
-        ]);
+        varint(component_id(TOOLTIP_DISPLAY, target)?, &mut patch.bytes);
+        patch.bytes.push(u8::from(patch.hide_all));
         varint(patch.hidden.len(), &mut patch.bytes);
         for id in patch.hidden {
-            patch.bytes.push(component_id(id, target)?);
+            varint(component_id(id, target)?, &mut patch.bytes);
         }
     }
     let mut removed_ids = Vec::with_capacity(removed);
     for _ in 0..removed {
-        if let Some(id) = mapped(fields.int()?)? {
+        let legacy = fields.int()?;
+        if let Some(id) = mapped(legacy)?
+            && (legacy != 25 || target < Target::Java263)
+        {
             removed_ids.push(component_id(id, target)?);
         }
     }
     varint(patch.count, output);
     varint(removed_ids.len(), output);
     output.extend(patch.bytes);
-    output.extend(removed_ids);
+    for id in removed_ids {
+        varint(id, output);
+    }
     Ok(())
 }
 
-fn component_id(id: u8, target: Target) -> Result<u8> {
+fn component_id(id: u8, target: Target) -> Result<usize> {
     let id = if target >= Target::Java12111 {
         java12111::component_id(id)
     } else {
@@ -140,11 +146,9 @@ fn component_id(id: u8, target: Target) -> Result<u8> {
     } else {
         id
     };
-    let id = target
+    target
         .modern_component(id.into())
-        .context("Unknown item data component")?;
-    ensure!(id < 128, "Item component ID exceeds a one-byte VarInt");
-    Ok(id as u8)
+        .context("Unknown item data component")
 }
 
 fn mapped(legacy: usize) -> Result<Option<u8>> {

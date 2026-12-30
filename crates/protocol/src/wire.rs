@@ -51,6 +51,15 @@ impl Wire {
         self.writer.cipher = Some(Cipher::new(secret));
     }
 
+    pub fn encrypt_duplex(
+        &mut self,
+        inbound: (&[u8; 16], &[u8; 16]),
+        outbound: (&[u8; 16], &[u8; 16]),
+    ) {
+        self.reader.cipher = Some(Cipher::with_iv(inbound.0, inbound.1));
+        self.writer.cipher = Some(Cipher::with_iv(outbound.0, outbound.1));
+    }
+
     pub fn is_encrypted(&self) -> bool {
         self.reader.cipher.is_some()
     }

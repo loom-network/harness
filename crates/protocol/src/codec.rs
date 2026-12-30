@@ -13,9 +13,13 @@ pub struct Cipher {
 
 impl Cipher {
     pub fn new(key: &[u8; 16]) -> Self {
+        Self::with_iv(key, key)
+    }
+
+    pub(crate) fn with_iv(key: &[u8; 16], iv: &[u8; 16]) -> Self {
         Self {
             aes: Aes128::new(key.into()),
-            shift: (*key).into(),
+            shift: (*iv).into(),
         }
     }
 

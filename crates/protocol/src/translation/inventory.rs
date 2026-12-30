@@ -110,6 +110,14 @@ pub(super) fn slot(
     stack(fields, output, depth, target, StackEncoding::Slot)
 }
 
+pub(super) fn template(
+    fields: &mut Fields<'_>,
+    output: &mut Vec<u8>,
+    target: Target,
+) -> Result<()> {
+    stack(fields, output, 0, target, StackEncoding::Template)
+}
+
 fn stack(
     fields: &mut Fields<'_>,
     output: &mut Vec<u8>,

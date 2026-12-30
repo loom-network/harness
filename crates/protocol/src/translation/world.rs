@@ -1,3 +1,5 @@
+mod light;
+
 use super::{Target, nbt};
 use crate::packet::{Fields, MAX_PACKET, varint};
 use anyhow::{Result, ensure};
@@ -46,8 +48,21 @@ pub(super) fn chunk(payload: &[u8], target: Target) -> Result<Vec<u8>> {
     }
     varint(translated_count, &mut output);
     output.extend(translated);
-    // The four light masks and both light arrays have the same wire layout.
-    output.extend_from_slice(fields.rest());
+    if target >= Target::Java263 {
+        light::write(&mut fields, &mut output)?;
+    } else {
+        output.extend_from_slice(fields.rest());
+    }
+    Ok(output)
+}
+
+pub(super) fn light_update(payload: &[u8]) -> Result<Vec<u8>> {
+    let mut fields = Fields::new(payload);
+    // Keep the original VarInt bytes, including negative chunk coordinates.
+    fields.int()?;
+    fields.int()?;
+    let mut output = payload[..payload.len() - fields.rest().len()].to_vec();
+    light::write(&mut fields, &mut output)?;
     Ok(output)
 }
 

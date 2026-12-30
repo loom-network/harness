@@ -9,6 +9,10 @@ mod java261_clientbound;
 mod java261_serverbound;
 mod java262_clientbound;
 mod java262_serverbound;
+mod java263_clientbound;
+mod java263_serverbound;
+mod java264_clientbound;
+mod java264_serverbound;
 mod later;
 mod serverbound;
 
@@ -36,6 +40,9 @@ pub enum Target {
     Java12111,
     Java261,
     Java262,
+    Java263,
+    Java264,
+    Java2641,
 }
 
 macro_rules! ranges {
@@ -79,7 +86,9 @@ impl Target {
         let id = self.java1219_id(Registry::Entity, Flow::Clientbound, base)?;
         let id = self.java12111_id(Registry::Entity, Flow::Clientbound, id)?;
         let id = self.java261_id(Registry::Entity, Flow::Clientbound, id)?;
-        self.java262_id(Registry::Entity, Flow::Clientbound, id)
+        let id = self.java262_id(Registry::Entity, Flow::Clientbound, id)?;
+        let id = self.java263_id(Registry::Entity, Flow::Clientbound, id)?;
+        self.java264_id(Registry::Entity, Flow::Clientbound, id)
     }
 
     /// Composes the registry transitions in protocol order.
@@ -91,10 +100,14 @@ impl Target {
                 let modern = self.java1219_id(registry, flow, modern)?;
                 let modern = self.java12111_id(registry, flow, modern)?;
                 let modern = self.java261_id(registry, flow, modern)?;
-                self.java262_id(registry, flow, modern)
+                let modern = self.java262_id(registry, flow, modern)?;
+                let modern = self.java263_id(registry, flow, modern)?;
+                self.java264_id(registry, flow, modern)
             }
             Flow::Serverbound => {
-                let modern = self.java262_id(registry, flow, id)?;
+                let modern = self.java264_id(registry, flow, id)?;
+                let modern = self.java263_id(registry, flow, modern)?;
+                let modern = self.java262_id(registry, flow, modern)?;
                 let modern = self.java261_id(registry, flow, modern)?;
                 let modern = self.java12111_id(registry, flow, modern)?;
                 let modern = self.java1219_id(registry, flow, modern)?;

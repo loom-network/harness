@@ -17,7 +17,8 @@ callback. Generated packet IDs and registry maps are inputs to those
 checks.
 
 Protocol 767 is enabled by default. A local fixture can opt into
-`experimental_protocols = [771, 772, 773, 774, 775, 776]` for 1.21.6 through 26.2.
+`experimental_protocols = [771, 772, 773, 774, 775, 776, 777, 778, 779]` for
+1.21.6 through 26.4.1.
 Protocol 772 shares the 771 packet layouts and remaps shifted item and sound
 IDs. Protocol 773 adds its own packet IDs, packed velocity, spawn dimensions,
 and typed item data. Protocol 774 adds the environment and timeline registries
@@ -31,6 +32,15 @@ and updated registries. A 26.2 packet probe decoded both Loom worlds and their
 command trees, switched servers, clicked a menu, and submitted and cancelled
 the native dialog once each. The probe extends the 26.1.2 schema with the
 26.2 fields exercised by the fixture.
+
+Protocol 777 updates entity motion, world lighting masks, advancement displays,
+and enchantment registries. Vanilla 26.3 rendered two Loom worlds, completed
+`/server survival`, and delivered one native dialog submit and one cancel.
+Protocols 778 and 779 add the new login options, command argument updates,
+block behavior registries, and block-resolution biomes. A reference test
+compares the login keys and encryption setup against a vanilla 26.4.1 session
+vector. Live online authentication still needs an end-to-end check.
+
 Run `node tools/integration/protocol-bridge.cjs` with a local Harness build
 and the Loom stress dependencies installed. It exercises these client
 protocols against two Loom backends, including world entry, command tree
@@ -42,7 +52,8 @@ still need compatibility work before the bridge can become a default.
 
 For manual vanilla checks, run `node tools/integration/protocol-vanilla.cjs 775 776`
 and connect to `127.0.0.1:25630`. The fixture creates two disposable Loom worlds
-and installs the dialog test addon. `HARNESS_TEST_LOOM_JAR` and
+and installs the dialog test addon. Set `LOOM_STRESS_JAVA` to the Java 21 or
+newer executable if your `PATH` points to an older runtime. `HARNESS_TEST_LOOM_JAR` and
 `HARNESS_TEST_LOOM_RUNTIME` can point to a matching mod and patched runtime
 when testing a specific Loom build.
 
