@@ -9,6 +9,8 @@ use uuid::Uuid;
 #[derive(Clone, Deserialize, Serialize)]
 pub struct Health {
     pub id: String,
+    #[serde(default)]
+    pub adapter: crate::config::Adapter,
     pub boot: Uuid,
     pub protocol: u32,
     pub capabilities: Vec<String>,
@@ -160,8 +162,14 @@ impl Network {
         health.observed_from = Some(started);
         ensure!(
             health.id == id
+                && health.adapter == self.config.servers[id].adapter
                 && health.protocol == 767
-                && health.capabilities.iter().any(|c| c == "tickets"),
+                && health.capabilities.iter().any(|c| c == "tickets")
+                && (health.adapter != crate::config::Adapter::Paper
+                    || health
+                        .capabilities
+                        .iter()
+                        .any(|c| c == "velocity_forwarding")),
             "Incompatible backend {id}"
         );
         Ok(health)
@@ -212,7 +220,11 @@ impl Network {
             .get(id)
             .zip(other.config.servers.get(id))
             .is_some_and(|(a, b)| {
-                a.address == b.address && a.control == b.control && a.secret == b.secret
+                a.address == b.address
+                    && a.control == b.control
+                    && a.secret == b.secret
+                    && a.adapter == b.adapter
+                    && a.forwarding_secret == b.forwarding_secret
             })
     }
 

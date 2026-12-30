@@ -4,10 +4,10 @@ const path = require('node:path');
 const root = path.resolve(__dirname, '../..');
 const fabric = path.resolve(root, '../loom/engine-fabric/src/main/java/dev/loom/fabric');
 const sources = [
-  ...['src', 'tools', 'extensions', 'crates', 'sdk'].flatMap((dir) =>
+  ...['src', 'tools', 'extensions', 'crates', 'sdk', 'adapters'].flatMap((dir) =>
     fs.readdirSync(path.join(root, dir), {recursive:true})
       .filter(name => !name.split(path.sep).some(part=>['target','build','.gradle','node_modules','dist','.tanstack'].includes(part)) &&
-        /\.(rs|js|jsx|ts|tsx|mjs|cjs|css|html|toml|md|wat|java|gradle|json|properties|kts|ps1|txt)$/.test(name))
+        /\.(rs|js|jsx|ts|tsx|mjs|cjs|css|html|toml|md|wat|java|gradle|json|properties|kts|ps1|txt|yml|yaml)$/.test(name))
       .map((name) => path.join(root, dir, name))
   ),
   ...fs.readdirSync(fabric, { recursive: true })

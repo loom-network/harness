@@ -96,6 +96,7 @@ impl Proxy {
         })
     }
     pub async fn connect(&self, socket: TcpStream) -> Result<()> {
+        let peer_ip = socket.peer_addr()?.ip();
         let mut wire = Wire::new(socket)?;
         let handshake = timeout(Duration::from_secs(5), wire.read()).await??;
         let mut fields = Fields::new(&handshake);
@@ -145,7 +146,7 @@ impl Proxy {
         let result = timeout(
             Duration::from_secs(20),
             self.login(
-                (&mut wire, protocol),
+                (&mut wire, protocol, peer_ip),
                 &host,
                 &network,
                 &mut trace,

@@ -1,0 +1,45 @@
+plugins {
+  id 'com.diffplug.spotless' version '8.1.0'
+}
+
+repositories {
+  mavenCentral()
+}
+
+spotless {
+  java {
+    target '*/src/main/java/**/*.java'
+    googleJavaFormat('1.28.0')
+    removeUnusedImports()
+    forbidWildcardImports()
+  }
+}
+
+subprojects {
+  apply plugin: 'java'
+
+  group = 'dev.harness.backend'
+  version = '0.1.0'
+
+  repositories {
+    mavenCentral()
+  }
+
+  java {
+    toolchain {
+      languageVersion = JavaLanguageVersion.of(21)
+    }
+  }
+
+  sourceSets.main.java.srcDir rootProject.file('common/src/main/java')
+  sourceSets.main.resources.srcDir rootProject.file('common/src/main/resources')
+
+  tasks.withType(JavaCompile).configureEach {
+    options.encoding = 'UTF-8'
+    options.release = 21
+  }
+  tasks.withType(AbstractArchiveTask).configureEach {
+    preserveFileTimestamps = false
+    reproducibleFileOrder = true
+  }
+}

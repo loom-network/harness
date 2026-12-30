@@ -1,0 +1,17 @@
+base {
+  archivesName = 'harness-paper-1.21.1'
+}
+
+repositories {
+  maven { url = 'https://repo.papermc.io/repository/maven-public/' }
+}
+
+dependencies {
+  if (providers.gradleProperty('paperApiJar').isPresent()) {
+    compileOnly files(providers.gradleProperty('paperApiJar').get())
+    compileOnly 'net.kyori:adventure-api:4.17.0'
+  } else {
+    compileOnly 'io.papermc.paper:paper-api:1.21.1-R0.1-SNAPSHOT'
+  }
+  compileOnly 'com.google.code.gson:gson:2.10.1'
+}

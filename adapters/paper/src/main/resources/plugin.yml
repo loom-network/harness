@@ -1,0 +1,4 @@
+name: HarnessBackend
+version: 0.1.0
+main: dev.harness.backend.paper.PaperBridge
+api-version: '1.21.1'

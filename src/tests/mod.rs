@@ -71,6 +71,7 @@ fn bounded_history_and_outcome_counts() {
 
 fn health(id: &str) -> Health {
     Health {
+        adapter: crate::config::Adapter::Loom,
         id: id.into(),
         boot: Uuid::new_v4(),
         protocol: 767,

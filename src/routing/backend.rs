@@ -1,3 +1,4 @@
+mod forwarding;
 mod login;
 
 use crate::operations::telemetry::Trace;
@@ -27,6 +28,7 @@ pub struct Prepared {
 
 #[derive(Clone)]
 pub struct Player {
+    pub address: std::net::IpAddr,
     pub locale: Option<String>,
     pub settings: Option<harness_extension_api::Settings>,
     pub previous_server: Option<String>,
@@ -39,8 +41,9 @@ pub struct Player {
 }
 
 impl Player {
-    pub fn new(profile: Profile) -> Self {
+    pub fn new(profile: Profile, address: std::net::IpAddr) -> Self {
         Self {
+            address,
             locale: None,
             settings: None,
             previous_server: None,
@@ -169,7 +172,7 @@ impl Network {
                 self.action(&id, "/reserve", &admission).await?;
                 trace.stage("backend login");
                 let (wire, success) =
-                    login::login(server.address, &admission, client.as_deref_mut()).await?;
+                    login::login(server, &admission, player.address, client.as_deref_mut()).await?;
                 trace.stage("commit");
                 self.action(&id, "/commit", &admission).await?;
                 Ok::<_, anyhow::Error>((wire, success))

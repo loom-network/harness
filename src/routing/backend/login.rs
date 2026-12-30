@@ -2,18 +2,28 @@ use crate::protocol::packet::{Fields, handshake, string};
 use crate::protocol::wire::Wire;
 use crate::routing::control::Admission;
 use anyhow::{Result, bail, ensure};
+use std::net::IpAddr;
 use tokio::net::TcpStream;
 
 pub(super) async fn login(
-    address: std::net::SocketAddr,
+    server: &Server,
     admission: &Admission,
+    peer: IpAddr,
     mut client: Option<&mut Wire>,
 ) -> Result<(Wire, Vec<u8>)> {
-    let mut wire = Wire::new(TcpStream::connect(address).await?)?;
-    wire.send(&handshake("localhost", address.port())).await?;
+    let mut wire = Wire::new(TcpStream::connect(server.address).await?)?;
+    wire.send(&handshake("localhost", server.address.port()))
+        .await?;
+    let modern = server.adapter == Adapter::Paper;
+    let mut forwarded = false;
     let mut hello = vec![0];
     string(&admission.name, &mut hello);
-    hello.extend_from_slice(admission.ticket.as_bytes());
+    let login_id = if modern {
+        admission.player
+    } else {
+        admission.ticket
+    };
+    hello.extend_from_slice(login_id.as_bytes());
     wire.send(&hello).await?;
     loop {
         let packet = wire.read().await?;
@@ -21,6 +31,10 @@ pub(super) async fn login(
         match fields.byte()? {
             0 => bail!("Backend refused login"),
             2 => {
+                ensure!(
+                    !modern || forwarded,
+                    "Paper did not request authenticated forwarding"
+                );
                 ensure!(
                     fields.take(16)? == admission.player.as_bytes()
                         && fields.string(16)? == admission.name,
@@ -34,10 +48,30 @@ pub(super) async fn login(
                 wire.compress(threshold);
             }
             4 => {
+                let query_id = fields.int()?;
+                if fields.string(128)? == forwarding::CHANNEL {
+                    ensure!(
+                        modern && !forwarded,
+                        "Unexpected authenticated forwarding query"
+                    );
+                    let secret = server
+                        .forwarding_secret
+                        .as_deref()
+                        .ok_or_else(|| anyhow::anyhow!("Missing forwarding secret"))?;
+                    wire.send(&forwarding::response(
+                        query_id,
+                        fields.rest(),
+                        secret,
+                        admission,
+                        peer,
+                    )?)
+                    .await?;
+                    forwarded = true;
+                    continue;
+                }
                 let Some(client) = client.as_deref_mut() else {
                     bail!("Destination requires login negotiation");
                 };
-                let query_id = fields.int()?;
                 client.send(&packet).await?;
                 let response = client.read().await?;
                 let mut reply = Fields::new(&response);
@@ -51,3 +85,5 @@ pub(super) async fn login(
         }
     }
 }
+use super::forwarding;
+use crate::config::{Adapter, Server};

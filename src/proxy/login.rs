@@ -14,7 +14,7 @@ pub(super) fn rejection(network: &Network, key: &str, trace: uuid::Uuid) -> Vec<
 impl Proxy {
     pub(super) async fn login(
         &self,
-        (wire, protocol): (&mut Wire, ClientProtocol),
+        (wire, protocol, address): (&mut Wire, ClientProtocol, std::net::IpAddr),
         host: &str,
         network: &Network,
         trace: &mut Trace,
@@ -36,7 +36,7 @@ impl Proxy {
             telemetry: network.telemetry.clone(),
             pending_login: None,
         });
-        let mut player = Player::new(profile);
+        let mut player = Player::new(profile, address);
         let mut recovered = None;
         if let Some(cluster) = &network.cluster {
             let id = cluster.identity(player.profile.player, player.session);

@@ -1,6 +1,8 @@
+mod adapter;
 mod endpoints;
 mod managed;
 
+pub use adapter::Adapter;
 pub use managed::ManagedServer;
 
 use anyhow::{Context, Result, ensure};
@@ -53,6 +55,9 @@ pub struct Server {
     pub address: SocketAddr,
     pub control: SocketAddr,
     pub secret: String,
+    #[serde(default)]
+    pub adapter: Adapter,
+    pub forwarding_secret: Option<String>,
     #[serde(default)]
     pub fallback: Vec<String>,
     pub permission: Option<String>,
@@ -169,6 +174,10 @@ impl Config {
         }
         for (id, server) in &self.servers {
             ensure!(name(id), "Invalid server name");
+            server
+                .adapter
+                .validate(server.forwarding_secret.as_deref(), &server.secret)
+                .with_context(|| format!("Invalid adapter for {id}"))?;
             if let Some(settings) = &server.on_demand {
                 settings
                     .validate()

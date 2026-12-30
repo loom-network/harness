@@ -1,0 +1,10 @@
+{
+  "schemaVersion": 1,
+  "id": "harness_backend",
+  "version": "0.1.0",
+  "name": "Harness Fabric Backend",
+  "environment": "server",
+  "entrypoints": {"server": ["dev.harness.backend.fabric.FabricBridge"]},
+  "mixins": ["harness-backend.mixins.json"],
+  "depends": {"minecraft": "1.21.1", "java": ">=21", "fabricloader": ">=0.16.14", "fabric-api": "*"}
+}

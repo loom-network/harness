@@ -1,6 +1,6 @@
 # Harness
 
-Harness is a Rust proxy for a Minecraft Java 1.21.1 network. Players connect to a single address and switch between [Loom](https://github.com/loom-network/loom) servers using /server, /hub and /mode. Each backend keeps its own world and player saves. The [roadmap](ROADMAP.md) covers the planned releases.
+Harness is a Rust proxy that connects [Loom](https://github.com/loom-network/loom), Paper and Fabric servers into one Minecraft Java network. Players use one address and switch servers with `/server`, `/hub` and `/mode`. The backends target 1.21.1, and [newer clients can connect through the experimental protocol bridge](crates/protocol/COMPATIBILITY.md). Each backend keeps its own world and player saves.
 
 ## Build
 
@@ -42,6 +42,15 @@ secret=REPLACE_HUB_SECRET
 ```
 
 Connect to the proxy on port 25565. For local testing only, offline_fixture = true permits offline identities on a loopback listener. Harness rejects that setting on a public listener.
+
+### Paper and Fabric backends
+
+The adapters target Minecraft Java 1.21.1. Build them with JDK 21 and `gradle -p adapters :paper:jar :fabric:remapJar`. The jars are under `adapters/paper/build/libs` and `adapters/fabric/build/libs`. Each reports its capabilities to Harness and supports authenticated profiles, reservations, draining and game permissions. Loom also reports region placement, shared player-state checkpoints and managed instance retirement when configured.
+
+Set `adapter = "paper"` or `adapter = "fabric"` in the matching `[servers.<name>]` entry. Both backends listen on `127.0.0.1` with `online-mode=false` and `enforce-secure-profile=false`. Their `harness.properties` file uses the same `id`, control `port` and control `secret` shown above.
+
+- **Paper.** Place the adapter in `plugins/` and put `harness.properties` in `plugins/HarnessBackend/`. Set `forwarding_secret` on the Harness server entry to a different random secret. Match it in `proxies.velocity.secret` in `config/paper-global.yml`, enable `proxies.velocity.enabled`, and set `proxies.velocity.online-mode` to match Harness. Set `settings.bungeecord=false` in `spigot.yml`. [Paper forwarding configuration](https://docs.papermc.io/velocity/player-information-forwarding/)
+- **Fabric.** Install the adapter and Fabric API in `mods/` on a Fabric Loader 0.16.14 server. Put `harness.properties` in `config/`. Select the `fabric` adapter and use its control secret for the ticket exchange.
 
 ## Routing
 
@@ -96,7 +105,7 @@ entry = ["hub", "survival"]
 "play.example.com" = "entry"
 ```
 
-A switch reserves a slot, verifies the backend profile and confirms the reservation before releasing the source player. A rejected preparation leaves the source connection intact. The destination enters play only after source removal and client reconfiguration. Failure after source release can require a fresh login. The proxy keeps session information in memory. Backend connection loss triggers a bounded fallback attempt. Ctrl+C stops new connections and sends a shutdown message to active players.
+A switch reserves a slot, verifies the backend profile and confirms the reservation before releasing the source player. A rejected preparation leaves the source connection intact. Harness records the confirmed destination before client reconfiguration so reconnecting players can recover the last committed handoff. Backend connection loss triggers a bounded fallback attempt. Ctrl+C stops new connections and sends a shutdown message to active players.
 
 ### Two proxies on one address
 
