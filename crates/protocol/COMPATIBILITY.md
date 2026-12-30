@@ -1,0 +1,26 @@
+# Minecraft Java compatibility
+
+The native bridge targets every Java release from 1.21.1 through 26.4.1,
+protocols 767–779. Releases that share a protocol use the same translation
+path. 1.21.6 is the first end-to-end qualification target for a newer
+client on a 1.21.1 Loom backend.
+
+Compose smaller protocol transitions for newer clients. Each transition
+can remap packet and registry IDs and convert fields whose wire layout or
+meaning changed. Keep version-specific fields at that boundary so commands,
+addons and backend routing can use the same internal API.
+
+A client and backend pairing qualifies after login, world entry, chat,
+commands and completion, inventory, switching, reconnect and UI checks
+pass. Clients with native dialogs also need exactly one submit or cancel
+callback. Generated packet IDs and registry maps are inputs to those
+checks. The live proxy still accepts protocol 767.
+
+Run `node tools/protocol/report-release-coverage.cjs` from the repository
+root to compare adjacent packet schemas and registries. The current schema
+dataset covers through 26.1.2 and reports missing inputs for 26.2 through
+26.4.1. The release catalog tracks protocol IDs independently of the schema
+dataset. Add an edge and qualify the route for each new wire protocol.
+
+[Mojang Java releases](https://www.minecraft.net/en-us/article/minecraft-java-edition-26-4-1)
+· [ViaVersion protocol catalog](https://github.com/ViaVersion/ViaVersion/blob/5.13.2/api/src/main/java/com/viaversion/viaversion/api/protocol/version/ProtocolVersion.java)

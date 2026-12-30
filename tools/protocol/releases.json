@@ -1,0 +1,15 @@
+[
+  { "protocol": 767, "versions": ["1.21.1"] },
+  { "protocol": 768, "versions": ["1.21.2", "1.21.3"] },
+  { "protocol": 769, "versions": ["1.21.4"] },
+  { "protocol": 770, "versions": ["1.21.5"] },
+  { "protocol": 771, "versions": ["1.21.6"] },
+  { "protocol": 772, "versions": ["1.21.7", "1.21.8"] },
+  { "protocol": 773, "versions": ["1.21.9", "1.21.10"] },
+  { "protocol": 774, "versions": ["1.21.11"] },
+  { "protocol": 775, "versions": ["26.1", "26.1.1", "26.1.2"] },
+  { "protocol": 776, "versions": ["26.2"] },
+  { "protocol": 777, "versions": ["26.3"] },
+  { "protocol": 778, "versions": ["26.4"] },
+  { "protocol": 779, "versions": ["26.4.1"] }
+]

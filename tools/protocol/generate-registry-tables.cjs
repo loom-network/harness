@@ -2,24 +2,7 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
 const { backend, client, version } = require("./protocol-data.cjs");
-
-const registries = {
-  BLOCKS: "blocksArray",
-  ITEMS: "itemsArray",
-  ENTITIES: "entitiesArray",
-  EFFECTS: "effectsArray",
-  PARTICLES: "particlesArray",
-  SOUNDS: "soundsArray",
-};
-
-function matching(source, target) {
-  const byName = new Map(target.map(entry => [entry.name, entry]));
-  assert.equal(byName.size, target.length);
-  return source.flatMap(entry => {
-    const match = byName.get(entry.name);
-    return match ? [[entry, match]] : [];
-  });
-}
+const { matching, registries } = require("./registry-rules.cjs");
 
 function blockStates(source, target) {
   return matching(source.blocksArray, target.blocksArray).flatMap(([from, to]) => {
