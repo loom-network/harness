@@ -1,5 +1,5 @@
 use super::{Config, token};
-use anyhow::Result;
+use anyhow::{Context, Result};
 use axum::{
     Json, Router,
     extract::{OriginalUri, State},
@@ -7,6 +7,7 @@ use axum::{
     routing::post,
 };
 use harness_coordination::{Authority, Reply, Request};
+use std::path::Path;
 use std::sync::{Arc, Mutex};
 use std::time::{SystemTime, UNIX_EPOCH};
 use subtle::ConstantTimeEq;
@@ -49,22 +50,23 @@ async fn handle(
     Ok(Json(reply))
 }
 
-pub async fn serve(config: &Config) -> Result<()> {
+pub(super) async fn serve(config: &Config, independent: bool, standby: bool) -> Result<()> {
     let lease_token = token("HARNESS_CLUSTER_TOKEN")?;
+    let admin_token = format!("Bearer {}", token("HARNESS_ADMIN_TOKEN")?).into();
+    let Some(authority) = authority(&config.state, standby).await? else {
+        return Ok(());
+    };
     let service = Service {
-        authority: Arc::new(Mutex::new(Authority::open(&config.state)?)),
+        authority: Arc::new(Mutex::new(authority)),
         lease_token: format!("Bearer {lease_token}").into(),
-        admin_token: format!("Bearer {}", token("HARNESS_ADMIN_TOKEN")?).into(),
+        admin_token,
     };
     let app = Router::new()
         .route("/lease", post(handle))
         .route("/admin", post(handle))
         .with_state(service);
-    let listener = tokio::net::TcpListener::bind(config.address).await?;
-    let gateway = if let Some(gateway) = &config.gateway {
-        Some(super::gateway::Gateway::bind(gateway, config.address, &lease_token).await?)
-    } else {
-        None
+    let Some(listener) = super::failover::bind(config.address, standby).await? else {
+        return Ok(());
     };
     eprintln!("Coordinator listening on {}", config.address);
     let control = async {
@@ -75,12 +77,32 @@ pub async fn serve(config: &Config) -> Result<()> {
             .await?;
         Ok(())
     };
-    if let Some(gateway) = gateway {
+    if !independent && let Some(gateway) = &config.gateway {
+        let front = async {
+            if let Some(gateway) =
+                super::gateway::Gateway::bind(gateway, config.address, &lease_token, standby)
+                    .await?
+            {
+                gateway.serve().await?;
+            }
+            Ok(())
+        };
         tokio::select! {
             result = control => result,
-            result = gateway.serve() => result,
+            result = front => result,
         }
     } else {
         control.await
     }
+}
+
+async fn authority(path: &Path, standby: bool) -> Result<Option<Authority>> {
+    if !standby {
+        return Authority::open(path).map(Some);
+    }
+    eprintln!("Coordinator standby waiting for the ledger lock");
+    super::failover::wait(|| async {
+        Authority::try_open(path).context("Opening coordinator ledger")
+    })
+    .await
 }

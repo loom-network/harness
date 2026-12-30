@@ -1,5 +1,6 @@
 mod forwarding;
 mod login;
+pub(crate) use login::probe_paper_forwarding;
 
 use crate::operations::telemetry::Trace;
 use crate::operations::telemetry::routing::{Eligibility, Outcome};

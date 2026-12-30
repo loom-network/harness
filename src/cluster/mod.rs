@@ -1,3 +1,4 @@
+mod failover;
 pub(crate) mod gateway;
 mod service;
 use anyhow::{Context, Result, ensure};
@@ -81,14 +82,28 @@ impl Cluster {
             self.token.clone()
         };
         let path = if admin { "admin" } else { "lease" };
-        let response = self
-            .client
-            .post(format!("http://{}/{path}", self.config.address))
-            .bearer_auth(key)
-            .json(&request)
-            .send()
-            .await?
-            .error_for_status()?;
+        let endpoint = format!("http://{}/{path}", self.config.address);
+        let repeatable = matches!(request, Request::Heartbeat { .. } | Request::List);
+        let mut retries = 0;
+        let response = loop {
+            match self
+                .client
+                .post(&endpoint)
+                .bearer_auth(&key)
+                .json(&request)
+                .send()
+                .await
+            {
+                Ok(response) => break response.error_for_status()?,
+                Err(error) if retries < 4 && error.is_connect() => {}
+                Err(error)
+                    if retries == 0 && repeatable && (error.is_request() || error.is_timeout()) => {
+                }
+                Err(error) => return Err(error.into()),
+            }
+            retries += 1;
+            tokio::time::sleep(Duration::from_millis(150)).await;
+        };
         let reply: Reply = response.json().await?;
         if let Some(message) = &reply.denied {
             anyhow::bail!("{message}");
@@ -99,8 +114,29 @@ impl Cluster {
 
 pub async fn cli(config: &crate::config::Config, action: &str, args: Vec<String>) -> Result<()> {
     let cluster = Cluster::new(&config.cluster)?.context("Cluster not configured")?;
-    if action == "coordinator" {
-        return service::serve(&cluster.config).await;
+    if matches!(action, "coordinator" | "gateway") {
+        let standby = args.iter().any(|argument| argument == "--standby");
+        let independent = args.iter().any(|argument| argument == "--control-only");
+        ensure!(
+            args.iter().all(|argument| argument == "--standby"
+                || (action == "coordinator" && argument == "--control-only")),
+            "Expected coordinator [--control-only] [--standby] or gateway [--standby]"
+        );
+        if action == "coordinator" {
+            return service::serve(&cluster.config, independent, standby).await;
+        }
+        let settings = cluster
+            .config
+            .gateway
+            .as_ref()
+            .context("Gateway not configured")?;
+        if let Some(gateway) =
+            gateway::Gateway::bind(settings, cluster.config.address, &cluster.token, standby)
+                .await?
+        {
+            return gateway.serve().await;
+        }
+        return Ok(());
     }
     let request = match args.as_slice() {
         [] if action == "presence" => Request::List,

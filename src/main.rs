@@ -41,8 +41,20 @@ impl Limits {
 async fn main() -> Result<()> {
     let mut args = std::env::args().skip(1);
     let path = args.next().unwrap_or_else(|| "harness.toml".into());
+    if path == "doctor" {
+        let config = args.next().unwrap_or_else(|| "harness.toml".into());
+        anyhow::ensure!(args.next().is_none(), "Expected doctor [config]");
+        return operations::doctor::run(&config).await;
+    }
     if let Some(action) = args.next() {
-        if matches!(action.as_str(), "coordinator" | "presence" | "moderate") {
+        if action == "doctor" {
+            anyhow::ensure!(args.next().is_none(), "Expected <config> doctor");
+            return operations::doctor::run(&path).await;
+        }
+        if matches!(
+            action.as_str(),
+            "coordinator" | "gateway" | "presence" | "moderate"
+        ) {
             return cluster::cli(&Config::load(&path)?, &action, args.collect()).await;
         }
         if action == "store" {

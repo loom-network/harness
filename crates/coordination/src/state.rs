@@ -27,25 +27,35 @@ pub struct Authority {
 
 impl Authority {
     pub fn open(path: &Path) -> Result<Self> {
+        Self::try_open(path)?.context("Coordinator already running")
+    }
+
+    pub fn try_open(path: &Path) -> Result<Option<Self>> {
         let lock = std::fs::OpenOptions::new()
             .read(true)
             .write(true)
             .create(true)
             .truncate(false)
             .open(path.with_extension("lock"))?;
-        lock.try_lock().context("Coordinator already running")?;
+        match lock.try_lock() {
+            Ok(()) => {}
+            Err(std::fs::TryLockError::WouldBlock) => return Ok(None),
+            Err(std::fs::TryLockError::Error(error)) => {
+                return Err(error).context("Locking coordinator state");
+            }
+        }
         let state = match std::fs::read(path) {
             Ok(data) => serde_json::from_slice(&data)?,
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ledger::default(),
             Err(e) => return Err(e.into()),
         };
-        Ok(Self {
+        Ok(Some(Self {
             state,
             relay: Default::default(),
             jobs: Default::default(),
             path: path.into(),
             _lock: lock,
-        })
+        }))
     }
 
     fn commit(&self, ledger: &Ledger) -> Result<()> {
@@ -71,6 +81,7 @@ impl Authority {
         let mut response = Reply::default();
         let mut inbox = None;
         match request {
+            Request::Probe => return Ok(response),
             Request::JobBroadcast {
                 key,
                 second,

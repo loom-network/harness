@@ -2,6 +2,7 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
 const { once } = require("node:events");
+const { spawnSync } = require("node:child_process");
 const { randomBytes } = require("node:crypto");
 const { stripVTControlCharacters } = require("node:util");
 const { backendFixture } = require("./backend-fixtures.cjs");
@@ -29,6 +30,9 @@ async function rejectWrongForwardingSecret(fixture) {
   const proxy = await serveProxy(file, fixture.env);
   const client = connect("AdapterRejected", "paper.test", port, true);
   try {
+    const checks = doctor(fixture, file);
+    assert.equal(checks.status, 1, checks.stderr);
+    assert.match(checks.stdout, /FAIL backend paper: Paper did not acknowledge the forwarding proof/);
     const [packet] = await once(client, "disconnect", { signal: AbortSignal.timeout(15000) });
     assert.match(packet.reason, /Login failed/);
     assert.equal((await status(fixture.servers.paper)).reserved, 0);
@@ -36,6 +40,11 @@ async function rejectWrongForwardingSecret(fixture) {
     client.end();
     await crash(proxy);
   }
+}
+
+function doctor(fixture, file) {
+  const exe = fixture.env.HARNESS_TEST_EXE || "target/debug/harness.exe";
+  return spawnSync(exe, ["doctor", file], { env: fixture.env, encoding: "utf8", timeout: 15000 });
 }
 
 async function exercise(fixture, client) {
@@ -50,6 +59,9 @@ async function exercise(fixture, client) {
     assert.equal(health.capabilities.includes("velocity_forwarding"), id === "paper");
   }
   await waitFor(client, "Connected to hub");
+  const checks = doctor(fixture, fixture.file);
+  assert.equal(checks.status, 0, checks.stdout + checks.stderr);
+  assert.match(checks.stdout, /OK backend paper:.*verified Velocity forwarding and admission rejection/);
   await command(client, "server paper", "Connected to paper");
   await verifyOwner(servers, client.uuid, "paper");
   await consoleCommand(servers.paper, "op AdaptedPlayer");

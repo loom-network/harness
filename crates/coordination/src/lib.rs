@@ -23,6 +23,7 @@ pub struct Identity {
 
 #[derive(Serialize, Deserialize)]
 pub enum Request {
+    Probe,
     Claim {
         id: Identity,
         name: String,

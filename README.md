@@ -76,6 +76,8 @@ Paths in the launcher settings are relative to `harness.toml`, and the arguments
 
 With a Loom build that supports instance retirement, Harness asks the server to save and shut down after the configured idle period. Loom checks its current boot, launch identity, players and reservations together before accepting. Set `idle_seconds = 0` to keep a managed instance running. A manually started backend stays under the operator’s control.
 
+Harness records the launch in `.harness-instance.json` inside the instance directory. A replacement proxy can wait for that launch to finish, then manage the running instance. After adoption, the idle timer starts from the next confirmed empty health sample.
+
 ## Maintenance and recovery
 
 ```powershell
@@ -121,6 +123,19 @@ proxies = [
 ```
 
 Run `harness.exe harness.toml coordinator`, then start the two proxies. Players connect to the gateway address. Use `proxy-drain` on one proxy before restarting it. New joins use the other proxy, and players on the draining proxy transfer through the gateway once the other proxy is ready. The coordinator restores their last confirmed Loom destination. Drain the second proxy after the first one is accepting connections again.
+
+For automatic process failover on one host, run these as four supervised processes using the same cluster configuration:
+
+```text
+harness.exe harness.toml coordinator --control-only
+harness.exe harness.toml coordinator --control-only --standby
+harness.exe harness.toml gateway
+harness.exe harness.toml gateway --standby
+```
+
+The coordinator standby waits for the ledger lock before taking over. The gateway standby takes over the public port. Players can reconnect on the same address and recover their session route after a gateway exit. The coordinator and gateway can be restarted independently. The lock and listener are local to the host. Short-lived addon broadcasts in the coordinator's memory expire on coordinator exit.
+
+Run `harness.exe doctor harness.toml` against a running network. It checks the configured Minecraft protocols at the public entry, authenticates to management and coordination endpoints, and checks backend game ports, adapter capabilities, and on-demand directories. On Paper, it verifies the Velocity forwarding secret and confirms that the backend refuses an unreserved admission.
 
 In-game switches to managed routes share a queue across both proxies. The coordinator preserves a player's ticket and position when they reconnect through the gateway. Players keep their place for up to 60 seconds away, within the route's startup deadline. They stay on the source server until it is their turn and the destination can accept them. The gateway authenticates the original client address with the cluster token so Paper can receive it through modern forwarding. To enable address forwarding on an existing gateway, upgrade the coordinator before the game proxies.
 

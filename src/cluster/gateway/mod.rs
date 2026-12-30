@@ -97,21 +97,26 @@ impl Gateway {
         config: &Config,
         coordinator: SocketAddr,
         token: &str,
-    ) -> Result<Self> {
-        let listener = TcpListener::bind(config.listen).await?;
+        standby: bool,
+    ) -> Result<Option<Self>> {
+        let Some(listener) = super::failover::bind(config.listen, standby).await? else {
+            return Ok(None);
+        };
         let probe = Arc::new(Probe::new(coordinator, config.listen)?);
         eprintln!("Gateway listening on {}", listener.local_addr()?);
-        Ok(Self {
+        Ok(Some(Self {
             listener,
             proxies: config.proxies,
             probe,
             address: Arc::new(ForwardedAddress::new(token)),
-        })
+        }))
     }
 
     pub(super) async fn serve(self) -> Result<()> {
         let mut connections = JoinSet::new();
         let mut limits = Limits::default();
+        let shutdown = tokio::signal::ctrl_c();
+        tokio::pin!(shutdown);
         loop {
             tokio::select! {
                 accepted = self.listener.accept() => {
@@ -122,6 +127,7 @@ impl Gateway {
                     connections.spawn(relay(client, self.proxies, self.probe.clone(), self.address.clone()));
                 }
                 _ = connections.join_next(), if !connections.is_empty() => {}
+                signal = &mut shutdown => return signal.map_err(Into::into),
             }
         }
     }
