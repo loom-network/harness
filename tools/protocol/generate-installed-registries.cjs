@@ -91,7 +91,7 @@ async function generateTags(jar, via) {
   const files = archiveFiles(jar);
   const groups = [
     ["entity_type", entities, /^can_equip_(harness|saddle)\.json$/],
-    ["item", items, /^repairs_.+\.json$/],
+    ["item", items, /^(?:repairs_.+|.+_tool_materials)\.json$/],
   ];
   const output = groups.map(([registry, names, filter]) => {
     const prefix = `data/minecraft/tags/${registry}/`;
