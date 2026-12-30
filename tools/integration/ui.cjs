@@ -135,7 +135,7 @@ async function run(){
     await waitFor(client,'Connected to hub');
     const first=await open(client,'network');
     assert.equal(first.view.inventoryType,5);
-    assert.equal(first.grid.items.length,90);
+    assert.equal(first.grid.items.length,54);
     assert.equal(first.grid.items[10].itemId,data.itemsByName.compass.id);
     assert.equal(first.grid.items[11].itemId,data.itemsByName.ender_pearl.id);
     assert.equal(first.grid.carriedItem.itemCount,0);
@@ -239,7 +239,7 @@ async function run(){
     client.write('close_window',{windowId:screen.windowId});
     const anvil=await open(client,'rename');
     assert.equal(anvil.view.inventoryType,8);
-    assert.equal(anvil.grid.items.length,39);
+    assert.equal(anvil.grid.items.length,3);
     const edit=next(client,'set_slot');
     client.write('name_item',{name:'Beacon'});
     const patch=await edit;

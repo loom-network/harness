@@ -3,7 +3,7 @@ use crate::protocol::packet::Fields;
 use crate::proxy::session::Session;
 use anyhow::Result;
 use harness_protocol::presentation::{self as wire, Grid};
-use harness_protocol::translation::VIRTUAL_WINDOW_IDS;
+use harness_protocol::translation::{VIRTUAL_WINDOW_IDS, player_inventory_resync};
 use harness_ui::{Click, Interaction, Menu};
 use std::time::{Duration, Instant};
 
@@ -152,12 +152,23 @@ impl Session {
             self.client
                 .send(&wire::contents(id, window.revision, &window.grid))
                 .await?;
-            if revision != window.revision || window.next_click > Instant::now() {
-                return Ok(true);
-            }
             let Some(click) = Click::from_wire(mode, button) else {
                 return Ok(true);
             };
+            if affects_player_inventory(slot, window.grid.slots.len(), click)
+                && self
+                    .backend
+                    .link
+                    .send(&player_inventory_resync())
+                    .await
+                    .is_err()
+            {
+                Box::pin(self.recover(true)).await?;
+                return Ok(true);
+            }
+            if revision != window.revision || window.next_click > Instant::now() {
+                return Ok(true);
+            }
             let Some(interaction) = window.interaction(slot, click, button) else {
                 return Ok(true);
             };
@@ -190,6 +201,14 @@ impl Session {
         self.apply(output).await?;
         Ok(true)
     }
+}
+
+fn affects_player_inventory(slot: i16, cells: usize, click: Click) -> bool {
+    usize::try_from(slot).is_ok_and(|index| (cells..cells + 36).contains(&index))
+        || matches!(
+            click,
+            Click::ShiftLeft | Click::ShiftRight | Click::Hotbar | Click::Drag | Click::Double
+        )
 }
 
 impl Window {

@@ -87,7 +87,7 @@ async function run() {
     const menu=once(a,'window_items',{signal:AbortSignal.timeout(6000)});
     a.write('chat_command',{command:'social'});
     const [friends]=await menu;
-    assert.equal(friends.items.length,90);
+    assert.equal(friends.items.length,54);
     assert.ok(friends.items[0].itemCount>0);
     a.write('close_window',{windowId:friends.windowId});
     await command(a,'party create','Party created');

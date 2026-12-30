@@ -9,6 +9,8 @@ const {
 } = require("./recovery/fixture.cjs");
 const { relay } = require("./recovery/relay.cjs");
 const { click, observe, verifyChest, verifyCreative } = require("./inventory-actions.cjs");
+const { installShowcase } = require("./showcase-dialog.cjs");
+const { verifyMenuInventory } = require("./menu-inventory.cjs");
 
 async function chat(client, location) {
   const modern = data(client.version).version.version >= 770;
@@ -34,6 +36,7 @@ async function verify(fixture, version) {
     await chat(client, "hub");
     const hub = fixture.servers.hub;
     await consoleCommand(hub, `gamemode survival ${client.username}`);
+    await verifyMenuInventory(client, view, hub);
     await consoleCommand(hub, `give ${client.username} diamond 7`);
     await consoleCommand(hub, `give ${client.username} oak_log 1`);
     await waitForState("starter items", () => locate(diamond) >= 0 && locate(log) >= 0, 5000);
@@ -81,6 +84,7 @@ async function verify(fixture, version) {
 
 async function run() {
   const fixture = createFixture();
+  installShowcase(fixture.root);
   const config = fs.readFileSync(fixture.file, "utf8");
   fs.writeFileSync(fixture.file, "experimental_protocols = [768, 769, 770, 771, 774, 775, 778, 779]\n" + config);
   const relays = [];

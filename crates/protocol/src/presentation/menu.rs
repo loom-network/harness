@@ -50,12 +50,13 @@ pub fn close(id: u8) -> Vec<u8> {
 pub fn contents(id: u8, revision: usize, grid: &Grid) -> Vec<u8> {
     let mut packet = vec![0x13, id];
     varint(revision, &mut packet);
-    varint(grid.slots.len() + 36, &mut packet);
+    varint(grid.slots.len(), &mut packet);
     for slot in &grid.slots {
         packet.extend_from_slice(slot);
     }
-    // Virtual menus isolate the player's own inventory and cursor from clicks.
-    packet.extend_from_slice(&[0; 37]);
+    // The client already shares its inventory with the bottom rows of an open menu.
+    // Sending empty slots there would clear that shared view. Only reset the menu cursor.
+    packet.push(0);
     packet
 }
 
