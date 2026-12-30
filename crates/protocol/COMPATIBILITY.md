@@ -23,9 +23,11 @@ for shifted item and sound IDs.
 Run `node tools/integration/protocol-bridge.cjs` with a local Harness build
 and the Loom stress dependencies installed. It exercises these client
 protocols against two Loom backends, including world entry, command tree
-delivery, switching, native dialog submission and cancellation, and the
-1.21.1 form menu. Backend inventory clicks and signed chat still need
-compatibility work before the bridge can become a default.
+delivery, switching, native dialog submission and cancellation, virtual menu
+clicks, and the 1.21.1 form menu. A vanilla 1.21.6 client also rendered both
+worlds, completed `/server`, delivered one submit and one cancel callback,
+and clicked a Harness menu button. Backend inventory clicks and signed chat
+still need compatibility work before the bridge can become a default.
 
 Run `node tools/protocol/report-release-coverage.cjs` from the repository
 root to compare adjacent packet schemas and registries. The current schema

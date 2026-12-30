@@ -20,6 +20,7 @@ mod registry_nbt;
 mod registry_packets;
 mod rewrite;
 mod tags;
+mod virtual_window;
 mod world;
 
 pub use chunk_sections::translate_chunk_sections;
@@ -27,6 +28,7 @@ pub use entity_state::Entities;
 pub use recipes::Book as RecipeBook;
 pub use registries::{Registry, Target, registry_id};
 pub use registry_packets::supplemental_registries;
+pub use virtual_window::{VIRTUAL_WINDOW_IDS, virtual_window_click};
 
 use crate::packet::{Fields, varint};
 use anyhow::{Context, Result, bail};

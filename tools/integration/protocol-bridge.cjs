@@ -6,7 +6,7 @@ const {
   crash, createFixture, host, proxyPort, ready, serveProxy, start, stop,
 } = require("./recovery/fixture.cjs");
 const { relay } = require("./recovery/relay.cjs");
-const { install, verifyModern, verifyLegacy } = require("./protocol-dialog.cjs");
+const { install, verifyModern, verifyLegacy, verifyVirtualMenu } = require("./protocol-dialog.cjs");
 
 function connectModern(version) {
   const client = mc.createClient({
@@ -67,6 +67,7 @@ async function modern(version, expectedCallbacks) {
     await transfer;
     console.log(`${version} entered both 1.21.1 Loom worlds and received their command trees`);
     await verifyModern(client, version, expectedCallbacks);
+    await verifyVirtualMenu(client, version);
   } finally {
     client.end();
   }

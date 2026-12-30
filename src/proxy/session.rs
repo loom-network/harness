@@ -80,6 +80,9 @@ impl Session {
                 Event::Client(ClientPacket::Dialog(packet)) => {
                     self.native_dialog_reply(&packet).await?
                 }
+                Event::Client(ClientPacket::VirtualClick(packet)) => {
+                    self.menu_packet(&packet).await?;
+                }
                 Event::Client(ClientPacket::Game(packet)) => {
                     self.client_position(&packet);
                     if Self::reserved_channel(&packet)? || self.pack_packet(&packet).await? {

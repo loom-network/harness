@@ -57,6 +57,7 @@ impl ClientProtocol {
 pub(crate) enum ClientPacket {
     Game(Vec<u8>),
     Dialog(Vec<u8>),
+    VirtualClick(Vec<u8>),
 }
 
 pub(crate) struct ClientLink {
@@ -158,6 +159,11 @@ impl ClientLink {
                     return Ok(ClientPacket::Dialog(frame));
                 }
                 continue;
+            }
+            if packet.name == "window_click"
+                && let Some(click) = translation::virtual_window_click(body)?
+            {
+                return Ok(ClientPacket::VirtualClick(click));
             }
             if matches!(packet.name, "craft_recipe_request" | "displayed_recipe") {
                 return Ok(ClientPacket::Game(

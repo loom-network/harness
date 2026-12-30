@@ -3,6 +3,7 @@ use crate::protocol::packet::Fields;
 use crate::proxy::session::Session;
 use anyhow::Result;
 use harness_protocol::presentation::{self as wire, Grid};
+use harness_protocol::translation::VIRTUAL_WINDOW_IDS;
 use harness_ui::{Click, Interaction, Menu};
 use std::time::{Duration, Instant};
 
@@ -70,8 +71,10 @@ impl Session {
             window.menu = menu.clone();
             return Ok(());
         }
-        let id = 101 + self.ui.next_id;
-        self.ui.next_id = (self.ui.next_id + 1) % 27;
+        let first = *VIRTUAL_WINDOW_IDS.start();
+        let count = *VIRTUAL_WINDOW_IDS.end() - first + 1;
+        let id = first + self.ui.next_id;
+        self.ui.next_id = (self.ui.next_id + 1) % count;
         let opening = match wire::open(id, menu) {
             Ok(packet) => packet,
             Err(error) => {
@@ -120,7 +123,7 @@ impl Session {
         }
         let mut fields = Fields::new(&packet[1..]);
         let id = fields.byte()?;
-        if !(101..=127).contains(&id) {
+        if !VIRTUAL_WINDOW_IDS.contains(&id) {
             if packet[0] == 0x0f {
                 self.ui.backend_window = None;
             }

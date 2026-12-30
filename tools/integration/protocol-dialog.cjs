@@ -38,6 +38,18 @@ function install(root) {
       }
     }
 
+    @Command("bridgemenu")
+    class Menu {
+      @Run
+      run(ctx) {
+        ctx.gui({ id: "bridge_menu", title: "Bridge menu", rows: 1 })
+          .slot(0, { material: "trial_key", name: "Confirm" },
+            click => click.ui.message("Bridge menu clicked"))
+          .open();
+        return 1;
+      }
+    }
+
     @Listener
     class Results {
       @EventHandler(Events.FormSubmit)
@@ -70,28 +82,36 @@ async function nativeDialog(client) {
   return data;
 }
 
+function dialogAction(client, id, payload = Buffer.from([0])) {
+  const key = Buffer.from(id);
+  assert.ok(key.length < 128 && payload.length < 128);
+  client.writeRaw(Buffer.concat([Buffer.from([0x41, key.length]), key,
+    Buffer.from([payload.length]), payload]));
+}
+
 async function verifyModern(client, version, count) {
   const dialog = await nativeDialog(client);
   const id = dialog.yes.action.id;
   assert.match(id, /^harness:submit\/[\da-f-]+$/);
   let reply = waitFor(client, "Bridge submitted: true");
-  const payload = { type: "compound", value: { enabled: { type: "byte", value: 1 } } };
-  client.write("custom_click_action", { id, nbt: payload });
+  const payload = Buffer.concat([Buffer.from([10, 1, 0, 7]), Buffer.from("enabled"),
+    Buffer.from([1, 0])]);
+  dialogAction(client, id, payload);
   await reply;
-  client.write("custom_click_action", { id, nbt: payload });
+  dialogAction(client, id, payload);
 
   const nextDialog = await nativeDialog(client);
   assert.notEqual(nextDialog.yes.action.id, id);
-  client.write("custom_click_action", { id, nbt: payload });
+  dialogAction(client, id, payload);
   reply = waitFor(client, "Bridge cancelled");
-  client.write("custom_click_action", { id: nextDialog.no.action.id });
+  dialogAction(client, nextDialog.no.action.id);
   await reply;
-  client.write("custom_click_action", { id: nextDialog.no.action.id });
+  dialogAction(client, nextDialog.no.action.id);
   await command(client, "bridgecounts", `Bridge counts: ${count} submitted, ${count} cancelled`);
   console.log(`${version} native form submitted and cancelled exactly once`);
 }
 
-async function verifyLegacy(client) {
+async function openMenu(client, command, title) {
   const slots = new Promise((resolve, reject) => {
     let window;
     const timeout = setTimeout(() => finish(new Error("Missing legacy dialog menu")), 12000);
@@ -111,9 +131,31 @@ async function verifyLegacy(client) {
     client.on("open_window", opened);
     client.on("window_items", contents);
   });
-  client.write("chat_command", { command: "bridgedialog" });
+  client.write("chat_command", { command });
   const { window, contents } = await slots;
-  assert.match(plain(window.windowTitle), /Enabled/);
+  assert.match(plain(window.windowTitle), title);
+  return { window, contents };
+}
+
+async function verifyVirtualMenu(client, version) {
+  const { window, contents } = await openMenu(client, "bridgemenu", /Bridge menu/);
+  const key = version === "1.21.6" ? 1411 : 1412;
+  assert.equal(contents.items[0].itemId, key);
+  const reply = waitFor(client, "Bridge menu clicked");
+  client.write("window_click", {
+    windowId: window.windowId,
+    stateId: contents.stateId,
+    slot: 0,
+    mouseButton: 0,
+    mode: 0,
+    changedSlots: [],
+  });
+  await reply;
+  console.log(`${version} clicked a Harness menu with the correct item registry ID`);
+}
+
+async function verifyLegacy(client) {
+  const { window, contents } = await openMenu(client, "bridgedialog", /Enabled/);
   const reply = waitFor(client, "Bridge submitted: true");
   client.write("window_click", {
     windowId: window.windowId,
@@ -128,4 +170,4 @@ async function verifyLegacy(client) {
   console.log("1.21.1 used the existing form menu");
 }
 
-module.exports = { install, verifyModern, verifyLegacy };
+module.exports = { install, verifyModern, verifyLegacy, verifyVirtualMenu };

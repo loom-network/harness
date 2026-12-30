@@ -2,7 +2,7 @@ use super::{
     component,
     components::{named, utf},
 };
-use crate::packet::Fields;
+use crate::packet::{Fields, MAX_PACKET};
 use anyhow::{Result, ensure};
 use harness_ui::{
     Text,
@@ -140,15 +140,18 @@ pub fn dialog_response(
     );
     let mut fields = Fields::new(&packet[1..]);
     let id = fields.string(128)?;
+    let payload = fields.blob(MAX_PACKET)?;
+    fields.finish()?;
     if id == format!("harness:cancel/{token}") {
-        ensure!(fields.byte()? == 0, "Unexpected cancel payload");
-        fields.finish()?;
+        ensure!(payload == [0], "Unexpected cancel payload");
         return Ok(None);
     }
     ensure!(
-        id == format!("harness:submit/{token}") && fields.byte()? == 1 && fields.byte()? == 10,
+        id == format!("harness:submit/{token}"),
         "Invalid dialog token"
     );
+    let mut fields = Fields::new(payload);
+    ensure!(fields.byte()? == 10, "Expected dialog input compound");
     let mut results = Values::new();
     loop {
         let kind = fields.byte()?;
@@ -196,18 +199,21 @@ fn native_dialog_accepts_matching_token_only() {
     assert_eq!(&data[..4], &[0x85, 1, 0, 10]);
     let mut result = vec![0x41];
     crate::packet::string(&format!("harness:submit/{token}"), &mut result);
-    result.extend([1, 10, 1]);
-    utf("enabled", &mut result).unwrap();
+    // The vanilla client encloses the anonymous NBT in a byte array.
+    result.extend([13, 10, 1, 0, 7]);
+    result.extend(b"enabled");
     result.extend([1, 0]);
     let values = dialog_response(771, &form, token, &result)
         .unwrap()
         .unwrap();
     assert_eq!(values["enabled"], harness_ui::form::Value::Bool(true));
     assert!(dialog_response(771, &form, Uuid::new_v4(), &result).is_err());
+    result.push(0);
+    assert!(dialog_response(771, &form, token, &result).is_err());
 
     let mut cancel = vec![0x41];
     crate::packet::string(&format!("harness:cancel/{token}"), &mut cancel);
-    cancel.push(0);
+    cancel.extend([1, 0]);
     assert!(
         dialog_response(771, &form, token, &cancel)
             .unwrap()
