@@ -113,6 +113,9 @@ pub(super) fn finish(
         patch.hidden.dedup();
         patch.count += 1;
         varint(component_id(TOOLTIP_DISPLAY, target)?, &mut patch.bytes);
+        if target >= Target::Java264 {
+            patch.bytes.push(1); // Enable vanilla tooltip line wrapping.
+        }
         patch.bytes.push(u8::from(patch.hide_all));
         varint(patch.hidden.len(), &mut patch.bytes);
         for id in patch.hidden {
@@ -268,4 +271,27 @@ fn encoded_string<'a>(fields: &mut Fields<'a>) -> Result<&'a [u8]> {
     let start = fields.rest();
     fields.string(32767)?;
     Ok(&start[..start.len() - fields.rest().len()])
+}
+
+#[test]
+fn tooltip_visibility_uses_the_target_layout() -> Result<()> {
+    for target in [Target::Java263, Target::Java264, Target::Java2641] {
+        let patch = Patch {
+            hide_all: true,
+            hidden: vec![10],
+            ..Patch::default()
+        };
+        let mut output = Vec::new();
+        finish(&mut Fields::new(&[]), patch, 0, &mut output, target)?;
+        let mut fields = Fields::new(&output);
+        assert_eq!(fields.take(2)?, [1, 0]);
+        assert_eq!(fields.int()?, component_id(TOOLTIP_DISPLAY, target)?);
+        if target >= Target::Java264 {
+            assert_eq!(fields.byte()?, 1);
+        }
+        assert_eq!(fields.take(2)?, [1, 1]);
+        assert_eq!(fields.int()?, component_id(10, target)?);
+        fields.finish()?;
+    }
+    Ok(())
 }
