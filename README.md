@@ -145,6 +145,8 @@ The PostgreSQL coordinators serialize lease changes, handoffs, and queue updates
 
 Set `HARNESS_TEST_COORDINATOR_DATABASE_URL` to a disposable database and run `node tools/integration/postgres-failover.cjs` to simulate two sites. The test uses distinct coordinator, proxy and gateway processes and a shared public listener.
 
+The [runnable EU and US example](examples/regional-cluster/README.md) gives each site a preferred Minecraft address with cross-site fallback and a `/region` command to see which proxy accepted the connection.
+
 Run `harness.exe doctor harness.toml` against a running network. It checks the configured Minecraft protocols at the public entry, authenticates to management and coordination endpoints, and checks backend game ports, adapter capabilities, and on-demand directories. On Paper, it verifies the Velocity forwarding secret and confirms that the backend refuses an unreserved admission.
 
 In-game switches to managed routes share a queue across both proxies. The coordinator preserves a player's ticket and position when they reconnect through the gateway. Players keep their place for up to 60 seconds away, within the route's startup deadline. They stay on the source server until it is their turn and the destination can accept them. The gateway authenticates the original client address with the cluster token so Paper can receive it through modern forwarding. To enable address forwarding on an existing gateway, upgrade the coordinator before the game proxies.

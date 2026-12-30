@@ -2,17 +2,15 @@ const assert = require("node:assert/strict");
 const { randomBytes, randomUUID } = require("node:crypto");
 const { once } = require("node:events");
 const fs = require("node:fs");
-const net = require("node:net");
 const path = require("node:path");
-const minecraft = require("../../../loom/tools/stress/build/node_modules/minecraft-protocol");
 const { command, connect, waitFor } = require("./client.cjs");
 const {
   adminPort, consoleCommand, crash, createFixture, host, proxyPort, ready, request,
   serveHarness, serveProxy, start, status, stop, waitForState,
 } = require("./recovery/fixture.cjs");
+const ingress = require("./regional-ingress.cjs");
 
 const publicPort = 25640;
-const players = ["SiteQueueLeader", "SiteQueuePeer"];
 
 function createSites(fixture, namespace) {
   let base = fs.readFileSync(fixture.file, "utf8");
@@ -41,47 +39,7 @@ async function boot(site, env) {
   proxy.stderr.pipe(process.stderr, { end: false });
   const gateway = await serveHarness([site.file, "gateway"], "Gateway listening", env);
   site.processes.push(gateway);
-  await waitForState("site ready", () => ping(site.gateway));
-}
-
-async function ping(port) {
-  const status = await minecraft.ping({ host, port, version: "1.21.1", closeTimeout: 1000, noPongTimeout: 350 })
-    .catch(() => null);
-  return status?.version?.protocol === 767;
-}
-
-async function publicListener(sites) {
-  const sockets = new Set();
-  function watch(socket) {
-    sockets.add(socket);
-    socket.on("error", () => socket.destroy());
-    socket.once("close", () => sockets.delete(socket));
-  }
-  const listener = net.createServer(async client => {
-    watch(client);
-    for (const site of sites) {
-      if (!await ping(site.gateway)) continue;
-      if (client.destroyed) return;
-      const proxy = net.createConnection(site.gateway, host);
-      watch(proxy);
-      if (!await once(proxy, "connect").then(() => true, () => false)) continue;
-      if (client.destroyed) {
-        proxy.destroy();
-        return;
-      }
-      client.once("close", () => proxy.destroy());
-      proxy.once("close", () => client.destroy());
-      client.pipe(proxy).pipe(client);
-      return;
-    }
-    client.destroy();
-  });
-  listener.listen(publicPort, host);
-  await once(listener, "listening");
-  return () => {
-    for (const socket of sockets) socket.destroy();
-    listener.close();
-  };
+  await waitForState("site ready", () => ingress.reachable(site.gateway));
 }
 
 async function call(site, env, body, admin = false) {
@@ -119,11 +77,13 @@ async function competingClaims(sites, env) {
   await call(sites[1 - winner], env, { Release: { id: claims[winner] } });
 }
 
-async function recoverPlayers(sites, env, fixture, clients) {
+async function recoverPlayers(sites, env, fixture, clients, port) {
   const [first, remaining] = sites;
   const { hub, survival } = fixture.servers;
+  const suffix = randomBytes(3).toString("hex");
+  const players = [`SiteLead${suffix}`, `SitePeer${suffix}`];
   await setDrain(survival, "/drain");
-  clients.push(...players.map(name => login(name)));
+  clients.push(...players.map(name => login(name, port)));
   await Promise.all(clients.map(client => waitFor(client, "Connected to hub")));
   const [leader, follower] = clients;
   await consoleCommand(hub, `item replace entity ${follower.username} hotbar.0 with minecraft:diamond 7`);
@@ -142,7 +102,7 @@ async function recoverPlayers(sites, env, fixture, clients) {
     !(await lease(remaining, env, leader.uuid)) && !(await lease(remaining, env, follower.uuid)), 30000);
   const followers = [];
   for (const [index, player] of [follower, leader].entries()) {
-    const client = login(player.username);
+    const client = login(player.username, port);
     clients.push(client);
     followers.push(client);
     const inventory = once(client, "window_items", { signal: AbortSignal.timeout(12000) });
@@ -171,6 +131,17 @@ async function recoverPlayers(sites, env, fixture, clients) {
   assert.deepEqual((await status(survival)).online, [newFollower.uuid]);
 }
 
+async function verifyFailover(sites, env, fixture, port) {
+  const clients = [];
+  try {
+    await competingClaims(sites, env);
+    await recoverPlayers(sites, env, fixture, clients, port);
+    console.log("Both coordinator replicas agreed on ownership; a site loss preserved the public address, FIFO tickets, and inventory");
+  } finally {
+    for (const client of clients) client.end();
+  }
+}
+
 async function run() {
   const url = process.env.HARNESS_TEST_COORDINATOR_DATABASE_URL;
   assert.ok(url, "Set HARNESS_TEST_COORDINATOR_DATABASE_URL to a disposable PostgreSQL database");
@@ -182,25 +153,25 @@ async function run() {
   const servers = Object.values(fixture.servers);
   const survival = path.join(fixture.servers.survival.dir, "server.properties");
   fs.writeFileSync(survival, fs.readFileSync(survival, "utf8").replace("max-players=8", "max-players=1"));
-  const clients = [];
   let close;
   try {
     for (const server of servers) start(server);
     await Promise.all(servers.map(server => ready(server)));
     await Promise.all(sites.map(site => boot(site, env)));
-    await competingClaims(sites, env);
-    close = await publicListener(sites);
-    await recoverPlayers(sites, env, fixture, clients);
-    console.log("Both coordinator replicas agreed on ownership; a site loss preserved the public address, FIFO tickets, and inventory");
+    close = await ingress.listen(publicPort, sites);
+    await verifyFailover(sites, env, fixture, publicPort);
   } finally {
-    for (const client of clients) client.end();
     close?.();
     await Promise.all(sites.flatMap(site => site.processes.map(crash)));
     await Promise.all(servers.filter(server => server.child).map(stop));
   }
 }
 
-run().catch(error => {
-  console.error(error);
-  process.exitCode = 1;
-});
+if (require.main === module) {
+  run().catch(error => {
+    console.error(error);
+    process.exitCode = 1;
+  });
+}
+
+module.exports = { verifyFailover };
