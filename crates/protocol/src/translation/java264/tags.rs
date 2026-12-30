@@ -72,7 +72,10 @@ fn preserves_backend_tags_and_fills_absent_groups() -> Result<()> {
     varint(vanilla::GROUPS.len(), &mut expected);
     string(entities, &mut expected);
     varint(equipment.len(), &mut expected);
-    write_tags([custom, equipment[1]], &mut expected);
+    write_tags(
+        std::iter::once(custom).chain(equipment[1..].iter().copied()),
+        &mut expected,
+    );
     for &(key, tags) in &vanilla::GROUPS[1..] {
         string(key, &mut expected);
         varint(tags.len(), &mut expected);

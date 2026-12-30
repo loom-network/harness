@@ -10,6 +10,8 @@ pub(super) const GROUPS: &[(&str, Defaults)] = &[
         ("minecraft:can_equip_saddle", &[
             19, 20, 37, 68, 90, 91, 103, 121, 134, 157, 158,
         ]),
+        ("minecraft:can_wear_horse_armor", &[68, 157]),
+        ("minecraft:can_wear_nautilus_armor", &[91, 158]),
     ]),
     ("minecraft:item", &[
         ("minecraft:copper_tool_materials", &[1043]),

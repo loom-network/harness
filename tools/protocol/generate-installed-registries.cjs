@@ -90,7 +90,7 @@ async function generateTags(jar, via) {
   const { blocks, entities, items } = await readViaRegistries(via, "26.4");
   const files = archiveFiles(jar);
   const groups = [
-    ["entity_type", entities, /^can_equip_(harness|saddle)\.json$/],
+    ["entity_type", entities, /^can_(?:equip|wear)_.+\.json$/],
     ["item", items, /^(?:repairs_.+|.+_tool_materials)\.json$/],
     ["block", blocks, /^(?:sword_.+|shears_.+|incorrect_for_.+_tool|mineable\/.+)\.json$/],
   ];

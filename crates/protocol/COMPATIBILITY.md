@@ -18,7 +18,8 @@ checks.
 
 Protocol 767 is enabled by default. A local fixture can opt into
 `experimental_protocols = [771, 772, 773, 774, 775, 776, 777, 778, 779]` for
-1.21.6 through 26.4.1.
+1.21.6 through 26.4.1. Protocols 768–770 (1.21.2 through 1.21.5) are still
+in development.
 Protocol 772 shares the 771 packet layouts and remaps shifted item and sound
 IDs. Protocol 773 adds its own packet IDs, packed velocity, spawn dimensions,
 and typed item data. Protocol 774 adds the environment and timeline registries
@@ -50,7 +51,7 @@ worlds, completed `/server`, delivered one submit and one cancel callback,
 and clicked a Harness menu button. Backend inventory clicks and signed chat
 still need compatibility work before the bridge can become a default.
 
-For manual vanilla checks, run `node tools/integration/protocol-vanilla.cjs 775 776`
+For manual vanilla checks, run `node tools/integration/protocol-vanilla.cjs 777 778 779`
 and connect to `127.0.0.1:25630`. The fixture creates two disposable Loom worlds
 and installs the dialog test addon. Set `LOOM_STRESS_JAVA` to the Java 21 or
 newer executable if your `PATH` points to an older runtime. `HARNESS_TEST_LOOM_JAR` and
