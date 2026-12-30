@@ -55,11 +55,15 @@ const BLOCK_ENTITY_TYPES: [&str; 49] = [
     "copper_golem_statue",
 ];
 
-pub(in crate::translation) fn entity(fields: &mut Fields<'_>, output: &mut Vec<u8>) -> Result<()> {
+pub(in crate::translation) fn entity(
+    fields: &mut Fields<'_>,
+    output: &mut Vec<u8>,
+    target: Target,
+) -> Result<()> {
     let tag = nbt::anonymous(fields)?;
     let name = identifier(tag)?.unwrap_or("minecraft:pig");
     let legacy = crate::registry::entity(name)?;
-    let id = Target::Java1219
+    let id = target
         .clientbound_entity(legacy)
         .context("Missing entity component type")?;
     varint(id, output);

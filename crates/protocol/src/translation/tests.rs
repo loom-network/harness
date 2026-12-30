@@ -173,6 +173,17 @@ fn preserves_renamed_chain_item_and_block_states() {
 }
 
 #[test]
+fn shifts_item_component_ids_in_added_and_removed_components() -> anyhow::Result<()> {
+    let target = Target::Java12111;
+    let legacy = [0x13, 0, 1, 1, 1, 1, 1, 1, 5, 8, 0, 1, b'A', 13, 0];
+    let output = target
+        .translate(Phase::Play, Flow::Clientbound, &legacy)?
+        .expect("contents");
+    assert_eq!(&output[8..], &[6, 8, 0, 1, b'A', 17, 0]);
+    Ok(())
+}
+
+#[test]
 fn translates_teleport_id_and_relative_velocity() -> anyhow::Result<()> {
     let mut position = vec![0x40];
     for coordinate in [12.0f64, 70.0, -8.0] {

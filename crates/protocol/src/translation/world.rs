@@ -16,7 +16,7 @@ fn block_entity_id(legacy: usize, target: Target) -> Result<usize> {
     Ok(
         legacy
             + usize::from(legacy >= 10)
-            + usize::from(target == Target::Java1219 && legacy >= 39),
+            + usize::from(target >= Target::Java1219 && legacy >= 39),
     )
 }
 

@@ -30,3 +30,5 @@ function generate(target, name, visibility) {
 generate(client, "metadata_indices.rs", "pub(super)");
 generate(schema(releases.find(release => release.protocol === 773)),
   "java1219/metadata_indices.rs", "pub(in crate::translation)");
+generate(schema(releases.find(release => release.protocol === 774)),
+  "java12111/metadata_indices.rs", "pub(in crate::translation)");

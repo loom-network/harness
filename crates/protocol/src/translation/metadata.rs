@@ -16,7 +16,7 @@ pub(super) fn values(
         }
         let kind = fields.int()?;
         if matches!(indices.get(usize::from(index)), Some(-1))
-            || (kind == 16 && target == Target::Java1219)
+            || (kind == 16 && target >= Target::Java1219)
         {
             value(kind, fields, &mut Vec::new(), target)?;
             continue;
@@ -33,11 +33,16 @@ pub(super) fn values(
             25..=30 => kind + 4,
             _ => bail!("Unknown legacy metadata type {kind}"),
         };
-        let mapped = match (target, modern) {
-            (Target::Java1219, 17..=32) => modern - 1,
-            (Target::Java1219, 33..=34) => modern + 1,
-            _ => modern,
+        let mapped = if target >= Target::Java1219 {
+            match modern {
+                17..=32 => modern - 1,
+                33..=34 => modern + 1,
+                _ => modern,
+            }
+        } else {
+            modern
         };
+        let mapped = mapped + usize::from(target >= Target::Java12111 && mapped >= 28);
         varint(mapped, output);
         value(kind, fields, output, target)?;
     }

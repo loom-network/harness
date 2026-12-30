@@ -5,10 +5,16 @@ mod motion;
 mod play;
 pub(super) mod typed_item;
 
-use super::{Encoding, Flow, Packet, Phase, Target, world};
+use super::{Encoding, Flow, Packet, Phase, Target, java12111, packet_table::Tables, world};
 use crate::packet::{Fields, string, varint};
 use anyhow::{Context, Result, bail};
 use std::borrow::Cow;
+
+const TABLES: Tables = Tables {
+    login: [login::CLIENTBOUND, login::SERVERBOUND],
+    configuration: [configuration::CLIENTBOUND, configuration::SERVERBOUND],
+    play: [play::CLIENTBOUND, play::SERVERBOUND],
+};
 
 #[derive(Default)]
 pub struct ClientboundState {
@@ -23,10 +29,10 @@ impl ClientboundState {
         phase: Phase,
         frame: &'a [u8],
     ) -> Result<Cow<'a, [u8]>> {
-        if target != Target::Java1219 {
+        if target < Target::Java1219 {
             return Ok(Cow::Borrowed(frame));
         }
-        let (packet, payload) = packet(phase, Flow::Clientbound, frame)?;
+        let (packet, payload) = TABLES.identify(phase, Flow::Clientbound, frame)?;
         let id = match packet.encoding {
             Encoding::Same(id) | Encoding::Rewrite(id) => id,
             Encoding::Unmapped => bail!("No protocol 773 packet for {}", packet.name),
@@ -80,6 +86,9 @@ impl ClientboundState {
             _ if matches!(packet.encoding, Encoding::Same(_)) => output.extend_from_slice(payload),
             _ => bail!("Missing protocol 773 conversion for {}", packet.name),
         }
+        if target >= Target::Java12111 {
+            output = java12111::publish(phase, output)?;
+        }
         Ok(Cow::Owned(output))
     }
 }
@@ -87,10 +96,15 @@ impl ClientboundState {
 impl Target {
     /// Normalizes a newer client packet before legacy commands and connection state see it.
     pub fn read_front(self, phase: Phase, frame: Vec<u8>) -> Result<Option<Vec<u8>>> {
-        if self != Self::Java1219 {
+        if self < Self::Java1219 {
             return Ok(Some(frame));
         }
-        let (packet, payload) = packet(phase, Flow::Serverbound, &frame)?;
+        let frame = if self >= Self::Java12111 {
+            java12111::read(phase, frame)?
+        } else {
+            frame
+        };
+        let (packet, payload) = TABLES.identify(phase, Flow::Serverbound, &frame)?;
         match packet.encoding {
             Encoding::Same(id) => {
                 let mut output = Vec::with_capacity(frame.len());
@@ -109,23 +123,6 @@ impl Target {
             _ => bail!("No protocol 772 conversion for {:?} {}", phase, packet.name),
         }
     }
-}
-
-fn packet(phase: Phase, flow: Flow, frame: &[u8]) -> Result<(Packet, &[u8])> {
-    let mut fields = Fields::new(frame);
-    let id = fields.int()?;
-    let table = match (phase, flow) {
-        (Phase::Login, Flow::Clientbound) => login::CLIENTBOUND,
-        (Phase::Login, Flow::Serverbound) => login::SERVERBOUND,
-        (Phase::Configuration, Flow::Clientbound) => configuration::CLIENTBOUND,
-        (Phase::Configuration, Flow::Serverbound) => configuration::SERVERBOUND,
-        (Phase::Play, Flow::Clientbound) => play::CLIENTBOUND,
-        (Phase::Play, Flow::Serverbound) => play::SERVERBOUND,
-    };
-    let &packet = table
-        .get(id)
-        .with_context(|| format!("Unknown edge packet {phase:?} {flow:?} {id:#x}"))?;
-    Ok((packet, fields.rest()))
 }
 
 #[test]

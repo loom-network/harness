@@ -16,9 +16,8 @@ pub(super) fn same_layout<'a>(
 ) -> Result<Cow<'a, [u8]>> {
     let (size, registry) = match (phase, flow, name) {
         (Phase::Configuration, Flow::Clientbound, "registry_data") => {
-            return Ok(
-                registry_packets::rewrite(payload)?.map_or(Cow::Borrowed(payload), Cow::Owned)
-            );
+            return Ok(registry_packets::rewrite(payload, target)?
+                .map_or(Cow::Borrowed(payload), Cow::Owned));
         }
         (Phase::Configuration | Phase::Play, Flow::Clientbound, "tags") => {
             return Ok(tags::rewrite(payload, target)?.map_or(Cow::Borrowed(payload), Cow::Owned));
@@ -168,6 +167,13 @@ pub(super) fn body<'a>(
             let window = u8::try_from(fields.int()?)?;
             fields.finish()?;
             Ok(Cow::Owned(vec![window]))
+        }
+        (Phase::Play, Flow::Serverbound, "enchant_item") => {
+            let mut fields = Fields::new(payload);
+            let mut output = vec![u8::try_from(fields.int()?)?];
+            varint(fields.int()?, &mut output);
+            fields.finish()?;
+            Ok(Cow::Owned(output))
         }
         _ => bail!("Missing {phase:?} {flow:?} conversion for {name}"),
     }

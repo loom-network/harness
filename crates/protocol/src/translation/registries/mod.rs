@@ -1,4 +1,6 @@
 mod clientbound;
+mod java12111_clientbound;
+mod java12111_serverbound;
 mod java1218_clientbound;
 mod java1218_serverbound;
 mod java1219_clientbound;
@@ -20,12 +22,13 @@ pub enum Registry {
     Sound,
 }
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Target {
     #[default]
     Java1216,
     Java1218,
     Java1219,
+    Java12111,
 }
 
 impl Target {
@@ -37,7 +40,8 @@ impl Target {
             82 => 100,
             _ => return self.registry_id(Registry::Entity, Flow::Clientbound, legacy),
         };
-        self.java1219_id(Registry::Entity, Flow::Clientbound, base)
+        let id = self.java1219_id(Registry::Entity, Flow::Clientbound, base)?;
+        self.java12111_id(Registry::Entity, Flow::Clientbound, id)
     }
 
     /// Compose the legacy conversion with any registry changes on the newer edge.
@@ -46,10 +50,12 @@ impl Target {
             Flow::Clientbound => {
                 let modern = registry_id(registry, flow, id)?;
                 let modern = self.java1218_id(registry, flow, modern)?;
-                self.java1219_id(registry, flow, modern)
+                let modern = self.java1219_id(registry, flow, modern)?;
+                self.java12111_id(registry, flow, modern)
             }
             Flow::Serverbound => {
-                let modern = self.java1219_id(registry, flow, id)?;
+                let modern = self.java12111_id(registry, flow, id)?;
+                let modern = self.java1219_id(registry, flow, modern)?;
                 let modern = self.java1218_id(registry, flow, modern)?;
                 registry_id(registry, flow, modern)
             }
@@ -71,11 +77,36 @@ impl Target {
     }
 
     fn java1219_id(self, registry: Registry, flow: Flow, id: usize) -> Option<usize> {
-        if self != Self::Java1219 {
+        if self < Self::Java1219 {
             return Some(id);
         }
         use java1219_clientbound as clientbound;
         use java1219_serverbound as serverbound;
+        let ranges = match (registry, flow) {
+            (Registry::Block, Flow::Clientbound) => clientbound::BLOCKS,
+            (Registry::Block, Flow::Serverbound) => serverbound::BLOCKS,
+            (Registry::BlockState, Flow::Clientbound) => clientbound::BLOCK_STATES,
+            (Registry::BlockState, Flow::Serverbound) => serverbound::BLOCK_STATES,
+            (Registry::Effect, Flow::Clientbound) => clientbound::EFFECTS,
+            (Registry::Effect, Flow::Serverbound) => serverbound::EFFECTS,
+            (Registry::Entity, Flow::Clientbound) => clientbound::ENTITIES,
+            (Registry::Entity, Flow::Serverbound) => serverbound::ENTITIES,
+            (Registry::Item, Flow::Clientbound) => clientbound::ITEMS,
+            (Registry::Item, Flow::Serverbound) => serverbound::ITEMS,
+            (Registry::Particle, Flow::Clientbound) => clientbound::PARTICLES,
+            (Registry::Particle, Flow::Serverbound) => serverbound::PARTICLES,
+            (Registry::Sound, Flow::Clientbound) => clientbound::SOUNDS,
+            (Registry::Sound, Flow::Serverbound) => serverbound::SOUNDS,
+        };
+        map(ranges, id)
+    }
+
+    fn java12111_id(self, registry: Registry, flow: Flow, id: usize) -> Option<usize> {
+        if self < Self::Java12111 {
+            return Some(id);
+        }
+        use java12111_clientbound as clientbound;
+        use java12111_serverbound as serverbound;
         let ranges = match (registry, flow) {
             (Registry::Block, Flow::Clientbound) => clientbound::BLOCKS,
             (Registry::Block, Flow::Serverbound) => serverbound::BLOCKS,

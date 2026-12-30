@@ -139,7 +139,7 @@ async function openMenu(client, command, title) {
 
 async function verifyVirtualMenu(client, version) {
   const { window, contents } = await openMenu(client, "bridgemenu", /Bridge menu/);
-  const key = { "1.21.6": 1411, "1.21.8": 1412, "1.21.9": 1484 }[version];
+  const key = { "1.21.6": 1411, "1.21.8": 1412, "1.21.9": 1484, "1.21.11": 1501 }[version];
   assert.equal(contents.items[0].itemId, key);
   const reply = waitFor(client, "Bridge menu clicked");
   client.write("window_click", {

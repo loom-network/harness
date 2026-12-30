@@ -61,3 +61,5 @@ edge(client, next, "java1218_", { ITEMS: registries.ITEMS, SOUNDS: registries.SO
 const java1219 = schema(releases.find(release => release.protocol === 773));
 const chain = { chain: "iron_chain" };
 edge(next, java1219, "java1219_", registries, { ITEMS: chain, BLOCKS: chain });
+const java12111 = schema(releases.find(release => release.protocol === 774));
+edge(java1219, java12111, "java12111_");

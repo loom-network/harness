@@ -17,10 +17,11 @@ callback. Generated packet IDs and registry maps are inputs to those
 checks.
 
 Protocol 767 is enabled by default. A local fixture can opt into
-`experimental_protocols = [771, 772, 773]` for 1.21.6 through 1.21.10.
+`experimental_protocols = [771, 772, 773, 774]` for 1.21.6 through 1.21.11.
 Protocol 772 shares the 771 packet layouts and remaps shifted item and sound
 IDs. Protocol 773 adds its own packet IDs, packed velocity, spawn dimensions,
-and typed item data.
+and typed item data. Protocol 774 adds the environment and timeline registries
+and remaps item component IDs.
 Run `node tools/integration/protocol-bridge.cjs` with a local Harness build
 and the Loom stress dependencies installed. It exercises these client
 protocols against two Loom backends, including world entry, command tree

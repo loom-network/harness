@@ -102,7 +102,7 @@ pub(super) fn slot(
     for _ in 0..added {
         item_components::rewrite(fields, &mut patch, depth + 1, target)?;
     }
-    item_components::finish(fields, patch, removed, output)
+    item_components::finish(fields, patch, removed, output, target)
 }
 
 pub(super) fn item_id(fields: &mut Fields<'_>, output: &mut Vec<u8>, target: Target) -> Result<()> {

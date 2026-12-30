@@ -1,4 +1,6 @@
-use super::{Target, inventory, java1219::typed_item, nbt};
+mod text;
+
+use super::{Target, inventory, java1219::typed_item, java12111, nbt};
 use crate::packet::{Fields, varint};
 use anyhow::{Result, bail, ensure};
 
@@ -86,7 +88,7 @@ pub(super) fn rewrite(
         (15, None) => patch.hide_all = true,
         (_, Some(component)) => {
             patch.count += 1;
-            patch.bytes.push(component);
+            patch.bytes.push(component_id(component, target));
             payload(legacy, component, fields, patch, depth, target)?;
         }
         _ => bail!("No equivalent for item component {legacy}"),
@@ -99,26 +101,38 @@ pub(super) fn finish(
     mut patch: Patch,
     removed: usize,
     output: &mut Vec<u8>,
+    target: Target,
 ) -> Result<()> {
     if patch.hide_all || !patch.hidden.is_empty() {
         patch.hidden.sort_unstable();
         patch.hidden.dedup();
         patch.count += 1;
+        patch.bytes.extend([
+            component_id(TOOLTIP_DISPLAY, target),
+            u8::from(patch.hide_all),
+        ]);
+        varint(patch.hidden.len(), &mut patch.bytes);
         patch
             .bytes
-            .extend([TOOLTIP_DISPLAY, u8::from(patch.hide_all)]);
-        varint(patch.hidden.len(), &mut patch.bytes);
-        patch.bytes.extend(patch.hidden);
+            .extend(patch.hidden.into_iter().map(|id| component_id(id, target)));
     }
     let mut removed_ids = Vec::with_capacity(removed);
     for _ in 0..removed {
-        removed_ids.extend(mapped(fields.int()?)?);
+        removed_ids.extend(mapped(fields.int()?)?.map(|id| component_id(id, target)));
     }
     varint(patch.count, output);
     varint(removed_ids.len(), output);
     output.extend(patch.bytes);
     output.extend(removed_ids);
     Ok(())
+}
+
+fn component_id(id: u8, target: Target) -> u8 {
+    if target >= Target::Java12111 {
+        java12111::component_id(id)
+    } else {
+        id
+    }
 }
 
 fn mapped(legacy: usize) -> Result<Option<u8>> {
@@ -137,8 +151,8 @@ fn payload(
 ) -> Result<()> {
     let bytes = &mut patch.bytes;
     match legacy {
-        37 if target == Target::Java1219 => typed_item::entity(fields, bytes)?,
-        39 if target == Target::Java1219 => typed_item::block_entity(fields, bytes)?,
+        37 if target >= Target::Java1219 => typed_item::entity(fields, bytes, target)?,
+        39 if target >= Target::Java1219 => typed_item::block_entity(fields, bytes)?,
         0 | 5 | 6 | 19 | 27 | 36..=39 | 55 | 56 => {
             bytes.extend_from_slice(nbt::anonymous(fields)?);
         }
@@ -180,8 +194,8 @@ fn payload(
             }
         }
         29 | 30 | 52 => inventory::slots(fields, bytes, depth, target)?,
-        33 | 34 => book(fields, bytes, legacy == 34)?,
-        47 => profile(fields, bytes, target)?,
+        33 | 34 => text::book(fields, bytes, legacy == 34)?,
+        47 => text::profile(fields, bytes, target)?,
         48 => bytes.extend_from_slice(encoded_string(fields)?),
         51 => {
             let count = bounded_count(fields)?;
@@ -229,64 +243,4 @@ fn encoded_string<'a>(fields: &mut Fields<'a>) -> Result<&'a [u8]> {
     let start = fields.rest();
     fields.string(32767)?;
     Ok(&start[..start.len() - fields.rest().len()])
-}
-
-fn optional_string(fields: &mut Fields<'_>, bytes: &mut Vec<u8>) -> Result<()> {
-    let present = boolean(fields)?;
-    bytes.push(present);
-    if present == 1 {
-        bytes.extend_from_slice(encoded_string(fields)?);
-    }
-    Ok(())
-}
-
-fn profile(fields: &mut Fields<'_>, bytes: &mut Vec<u8>, target: Target) -> Result<()> {
-    if target == Target::Java1219 {
-        bytes.push(0); // Partial profile preserving all supplied fields.
-    }
-    optional_string(fields, bytes)?;
-    let uuid = boolean(fields)?;
-    bytes.push(uuid);
-    if uuid == 1 {
-        bytes.extend_from_slice(fields.take(16)?);
-    }
-    let count = bounded_count(fields)?;
-    varint(count, bytes);
-    for _ in 0..count {
-        bytes.extend_from_slice(encoded_string(fields)?);
-        bytes.extend_from_slice(encoded_string(fields)?);
-        optional_string(fields, bytes)?;
-    }
-    if target == Target::Java1219 {
-        bytes.extend([0; 4]); // No skin patch overrides.
-    }
-    Ok(())
-}
-
-fn book(fields: &mut Fields<'_>, bytes: &mut Vec<u8>, written: bool) -> Result<()> {
-    if written {
-        bytes.extend_from_slice(encoded_string(fields)?);
-        optional_string(fields, bytes)?;
-        bytes.extend_from_slice(encoded_string(fields)?);
-        varint(fields.int()?, bytes);
-    }
-    let count = bounded_count(fields)?;
-    varint(count, bytes);
-    for _ in 0..count {
-        if written {
-            bytes.extend_from_slice(nbt::anonymous(fields)?);
-            let filtered = boolean(fields)?;
-            bytes.push(filtered);
-            if filtered == 1 {
-                bytes.extend_from_slice(nbt::anonymous(fields)?);
-            }
-        } else {
-            bytes.extend_from_slice(encoded_string(fields)?);
-            optional_string(fields, bytes)?;
-        }
-    }
-    if written {
-        bytes.push(boolean(fields)?);
-    }
-    Ok(())
 }

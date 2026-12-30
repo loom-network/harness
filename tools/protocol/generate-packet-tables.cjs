@@ -29,3 +29,5 @@ edge(output, backend, client);
 const java1218 = schema(releases.find(release => release.protocol === 772));
 const java1219 = schema(releases.find(release => release.protocol === 773));
 edge(path.join(output, "java1219"), java1218, java1219);
+const java12111 = schema(releases.find(release => release.protocol === 774));
+edge(path.join(output, "java12111"), java1219, java12111);

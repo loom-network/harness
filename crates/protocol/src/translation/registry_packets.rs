@@ -1,4 +1,4 @@
-use super::{nbt, registry_nbt};
+use super::{Target, java12111, nbt, registry_nbt};
 use crate::packet::{Fields, string, varint};
 use anyhow::{Result, ensure};
 use std::sync::OnceLock;
@@ -32,6 +32,16 @@ pub fn supplemental_registries() -> &'static [Vec<u8>] {
             registry("minecraft:dialog", 0),
         ]
     })
+}
+
+impl Target {
+    pub fn additional_registries(self) -> &'static [&'static [u8]] {
+        if self >= Self::Java12111 {
+            java12111::REGISTRIES
+        } else {
+            &[]
+        }
+    }
 }
 
 fn registry(name: &str, count: usize) -> Vec<u8> {
@@ -119,14 +129,18 @@ pub(super) fn utf(value: &str, packet: &mut Vec<u8>) {
     packet.extend(value.as_bytes());
 }
 
-pub(super) fn rewrite(payload: &[u8]) -> Result<Option<Vec<u8>>> {
+pub(super) fn rewrite(payload: &[u8], target: Target) -> Result<Option<Vec<u8>>> {
     let mut fields = Fields::new(payload);
     let name = fields.string(32767)?;
     if name == "minecraft:damage_type" {
-        return damage_types(fields);
+        return damage_types(fields, target);
     }
     let entry = match name {
         "minecraft:wolf_variant" => wolf_assets,
+        "minecraft:worldgen/biome" if target >= Target::Java12111 => java12111::environment::biome,
+        "minecraft:dimension_type" if target >= Target::Java12111 => {
+            java12111::environment::dimension
+        }
         "minecraft:worldgen/biome" => registry_nbt::biome,
         "minecraft:enchantment" => registry_nbt::enchantment,
         _ => return Ok(None),
@@ -153,12 +167,17 @@ pub(super) fn rewrite(payload: &[u8]) -> Result<Option<Vec<u8>>> {
     Ok(Some(output))
 }
 
-fn damage_types(mut fields: Fields<'_>) -> Result<Option<Vec<u8>>> {
+fn damage_types(mut fields: Fields<'_>, target: Target) -> Result<Option<Vec<u8>>> {
     let count = fields.int()?;
     let entries = fields.rest();
     ensure!(count <= entries.len() / 2, "Invalid damage type count");
-    let additions = ["minecraft:ender_pearl", "minecraft:mace_smash"];
-    let mut missing = [true; 2];
+    let additions = [
+        "minecraft:ender_pearl",
+        "minecraft:mace_smash",
+        "minecraft:spear",
+    ];
+    let additions = &additions[..2 + usize::from(target >= Target::Java12111)];
+    let mut missing = [true; 3];
     for _ in 0..count {
         let key = fields.string(32767)?;
         if let Some(index) = additions.iter().position(|&addition| addition == key) {
@@ -173,7 +192,10 @@ fn damage_types(mut fields: Fields<'_>) -> Result<Option<Vec<u8>>> {
         }
     }
     fields.finish()?;
-    let extra = missing.into_iter().filter(|missing| *missing).count();
+    let extra = missing[..additions.len()]
+        .iter()
+        .filter(|&&missing| missing)
+        .count();
     if extra == 0 {
         return Ok(None);
     }
@@ -181,7 +203,7 @@ fn damage_types(mut fields: Fields<'_>) -> Result<Option<Vec<u8>>> {
     string("minecraft:damage_type", &mut output);
     varint(count + extra, &mut output);
     output.extend_from_slice(entries);
-    for (index, key) in additions.into_iter().enumerate() {
+    for (index, &key) in additions.iter().enumerate() {
         if !missing[index] {
             continue;
         }
@@ -192,7 +214,11 @@ fn damage_types(mut fields: Fields<'_>) -> Result<Option<Vec<u8>>> {
             tagged_string("message_id", "fall", &mut output);
             tagged_float("exhaustion", 0.0, &mut output);
         } else {
-            tagged_string("message_id", "mace_smash", &mut output);
+            tagged_string(
+                "message_id",
+                key.strip_prefix("minecraft:").unwrap_or(key),
+                &mut output,
+            );
             tagged_float("exhaustion", 0.1, &mut output);
         }
         output.push(0);

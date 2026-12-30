@@ -7,11 +7,13 @@ mod entity;
 mod entity_state;
 mod inventory;
 mod item_components;
+mod java12111;
 mod java1219;
 mod login;
 mod metadata;
 mod metadata_indices;
 mod nbt;
+mod packet_table;
 mod particles;
 mod play;
 mod presentation;
@@ -32,8 +34,15 @@ pub use registries::{Registry, Target, registry_id};
 pub use registry_packets::supplemental_registries;
 pub use virtual_window::{VIRTUAL_WINDOW_IDS, virtual_window_click};
 
-use crate::packet::{Fields, varint};
-use anyhow::{Context, Result, bail};
+use crate::packet::varint;
+use anyhow::{Result, bail};
+use packet_table::Tables;
+
+const TABLES: Tables = Tables {
+    login: [login::CLIENTBOUND, login::SERVERBOUND],
+    configuration: [configuration::CLIENTBOUND, configuration::SERVERBOUND],
+    play: [play::CLIENTBOUND, play::SERVERBOUND],
+};
 
 #[derive(Clone, Copy, Debug)]
 pub enum Phase {
@@ -63,20 +72,7 @@ pub struct Packet {
 }
 
 pub fn identify(phase: Phase, flow: Flow, frame: &[u8]) -> Result<(Packet, &[u8])> {
-    let mut fields = Fields::new(frame);
-    let id = fields.int()?;
-    let table = match (phase, flow) {
-        (Phase::Login, Flow::Clientbound) => login::CLIENTBOUND,
-        (Phase::Login, Flow::Serverbound) => login::SERVERBOUND,
-        (Phase::Configuration, Flow::Clientbound) => configuration::CLIENTBOUND,
-        (Phase::Configuration, Flow::Serverbound) => configuration::SERVERBOUND,
-        (Phase::Play, Flow::Clientbound) => play::CLIENTBOUND,
-        (Phase::Play, Flow::Serverbound) => play::SERVERBOUND,
-    };
-    let &packet = table
-        .get(id)
-        .with_context(|| format!("Unknown {phase:?} {flow:?} packet {id:#x}"))?;
-    Ok((packet, fields.rest()))
+    TABLES.identify(phase, flow, frame)
 }
 
 pub fn translate(phase: Phase, flow: Flow, frame: &[u8]) -> Result<Option<Vec<u8>>> {
