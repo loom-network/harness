@@ -3,16 +3,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const { backend, client, releases, schema, version } = require("./protocol-data.cjs");
 const { matching, registries } = require("./registry-rules.cjs");
-
-function blockStates(source, target) {
-  return matching(source.blocksArray, target.blocksArray).flatMap(([from, to]) => {
-    const count = from.maxStateId - from.minStateId + 1;
-    assert.deepEqual(from.states, to.states, `State layout changed for ${from.name}`);
-    assert.equal(count, to.maxStateId - to.minStateId + 1);
-    return Array.from({ length: count }, (_, offset) =>
-      [from.minStateId + offset, to.minStateId + offset]);
-  });
-}
+const { blockStates } = require("./block-state-rules.cjs");
 
 function ranges(pairs) {
   const sorted = pairs.toSorted(([a], [b]) => a - b);
