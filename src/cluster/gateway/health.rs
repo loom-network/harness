@@ -3,7 +3,6 @@ use crate::routing::runtime::Runtime;
 use anyhow::Result;
 use serde::{Deserialize, Serialize};
 use std::net::SocketAddr;
-use std::sync::atomic::Ordering;
 use std::time::Duration;
 
 #[derive(Deserialize, Serialize)]
@@ -20,7 +19,7 @@ impl Readiness {
     pub(crate) fn from_runtime(runtime: &Runtime) -> Self {
         let network = runtime.snapshot();
         Self {
-            accepting: !runtime.draining.load(Ordering::Acquire),
+            accepting: runtime.accepting_connections(),
             listen: network.config.listen,
             coordinator: network.config.cluster.as_ref().map(|config| config.address),
             offline_fixture: network.config.offline_fixture,

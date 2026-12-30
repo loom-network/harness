@@ -176,7 +176,8 @@ impl Session {
             .is_empty()
         {
             let target = waiting.target.clone();
-            return self.switch_ready(&target, false, None, false).await;
+            // Keep the transfer's configuration exchange off the heartbeat future's stack.
+            return Box::pin(self.switch_ready(&target, false, None, false)).await;
         }
         if waiting.started.elapsed() >= waiting.timeout {
             let target = waiting.target.clone();

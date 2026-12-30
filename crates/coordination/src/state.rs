@@ -2,12 +2,10 @@ use crate::{Account, Audit, HandoffChange, HandoffRoute, Identity, Presence, Rep
 use anyhow::{Context, Result, ensure};
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, VecDeque};
-use std::io::Write;
-use std::path::{Path, PathBuf};
 use uuid::Uuid;
 
 #[derive(Default, Clone, Deserialize, Serialize)]
-struct Ledger {
+pub(super) struct Ledger {
     accounts: HashMap<Uuid, Account>,
     leases: HashMap<Uuid, Presence>,
     #[serde(default)]
@@ -17,71 +15,30 @@ struct Ledger {
     audit: VecDeque<Audit>,
 }
 
-pub struct Authority {
-    state: Ledger,
+#[derive(Default, Clone, Deserialize, Serialize)]
+pub(super) struct Snapshot {
+    pub(super) state: Ledger,
+    #[serde(default)]
     relay: crate::relay::Relay,
+    #[serde(default)]
     jobs: HashMap<String, u64>,
-    path: PathBuf,
-    _lock: std::fs::File,
 }
 
-impl Authority {
-    pub fn open(path: &Path) -> Result<Self> {
-        Self::try_open(path)?.context("Coordinator already running")
-    }
+pub(super) enum Change {
+    None,
+    Transient,
+    Ledger,
+}
 
-    pub fn try_open(path: &Path) -> Result<Option<Self>> {
-        let lock = std::fs::OpenOptions::new()
-            .read(true)
-            .write(true)
-            .create(true)
-            .truncate(false)
-            .open(path.with_extension("lock"))?;
-        match lock.try_lock() {
-            Ok(()) => {}
-            Err(std::fs::TryLockError::WouldBlock) => return Ok(None),
-            Err(std::fs::TryLockError::Error(error)) => {
-                return Err(error).context("Locking coordinator state");
-            }
-        }
-        let state = match std::fs::read(path) {
-            Ok(data) => serde_json::from_slice(&data)?,
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ledger::default(),
-            Err(e) => return Err(e.into()),
-        };
-        Ok(Some(Self {
-            state,
-            relay: Default::default(),
-            jobs: Default::default(),
-            path: path.into(),
-            _lock: lock,
-        }))
-    }
-
-    fn commit(&self, ledger: &Ledger) -> Result<()> {
-        let contents = serde_json::to_vec(ledger)?;
-        let temp = self.path.with_extension(format!("{}.tmp", Uuid::new_v4()));
-        let mut file = std::fs::OpenOptions::new()
-            .write(true)
-            .create_new(true)
-            .open(&temp)?;
-        let written = file.write_all(&contents).and_then(|()| file.sync_all());
-        drop(file);
-        let result = written.and_then(|()| std::fs::rename(&temp, &self.path));
-        if result.is_err() {
-            let _ = std::fs::remove_file(temp);
-        }
-        result.context("Persisting coordinator state")
-    }
-
-    pub fn execute(&mut self, request: Request, now: u64) -> Result<Reply> {
-        let mut state = self.state.clone();
+impl Snapshot {
+    pub(super) fn apply(&mut self, request: Request, now: u64) -> Result<(Reply, Change)> {
+        let state = &mut self.state;
         state.leases.retain(|_, lease| lease.expires > now);
         state.waiting.expire(now);
         let mut response = Reply::default();
         let mut inbox = None;
         match request {
-            Request::Probe => return Ok(response),
+            Request::Probe => return Ok((response, Change::None)),
             Request::JobBroadcast {
                 key,
                 second,
@@ -101,7 +58,7 @@ impl Authority {
                     &state.leases,
                     notice,
                 )?;
-                return Ok(response);
+                return Ok((response, Change::Transient));
             }
             Request::Job { key, second } => {
                 ensure!(
@@ -113,22 +70,22 @@ impl Authority {
                     self.jobs.insert(key, second);
                     response.claimed = true;
                 }
-                return Ok(response);
+                return Ok((response, Change::Transient));
             }
             Request::Broadcast { id, notice } => {
                 ensure!(state.owns(id), "Unknown session");
                 response.queued = self.relay.enqueue(now, id, &state.leases, notice)?;
-                return Ok(response);
+                return Ok((response, Change::Transient));
             }
             Request::Claim { id, name } => {
                 let account = state.accounts.entry(id.player).or_default();
                 if account.ban_until > now {
                     response.denied = Some("Network ban".into());
-                    return Ok(response);
+                    return Ok((response, Change::None));
                 }
                 if state.leases.contains_key(&id.player) {
                     response.denied = Some("Duplicate session".into());
-                    return Ok(response);
+                    return Ok((response, Change::None));
                 }
                 account.generation = account
                     .generation
@@ -152,12 +109,12 @@ impl Authority {
             Request::Heartbeat { id, server } => {
                 if !state.owns(id) {
                     response.denied = Some("Session expired".into());
-                    return Ok(response);
+                    return Ok((response, Change::None));
                 }
                 let account = &mut state.accounts.get_mut(&id.player).unwrap();
                 if account.ban_until > now {
                     response.denied = Some("Network ban".into());
-                    return Ok(response);
+                    return Ok((response, Change::None));
                 }
                 inbox = Some(id.session);
                 let peer = state.leases.get_mut(&id.player).unwrap();
@@ -184,7 +141,7 @@ impl Authority {
                 let mut route = state.handoffs.get(&id.player).cloned().unwrap_or_default();
                 if matches!(change, HandoffChange::Read) {
                     response.handoff = Some(route);
-                    return Ok(response);
+                    return Ok((response, Change::None));
                 }
                 route.ensure_session(id.session, &change)?;
                 let committed = matches!(&change, HandoffChange::Commit(_));
@@ -213,16 +170,14 @@ impl Authority {
                 state.moderate(now, operator, player, command, argument, seconds)?;
             }
             Request::List => {
-                response.online = state.leases.into_values().collect();
-                return Ok(response);
+                response.online = state.leases.values().cloned().collect();
+                return Ok((response, Change::None));
             }
         }
-        self.commit(&state)?;
-        self.state = state;
         if let Some(session) = inbox {
             response.notices = self.relay.take(now, session);
         }
-        Ok(response)
+        Ok((response, Change::Ledger))
     }
 }
 

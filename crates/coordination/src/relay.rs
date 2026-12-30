@@ -13,7 +13,7 @@ pub struct Notice {
     pub exclude: Vec<Uuid>,
 }
 
-#[derive(Default)]
+#[derive(Clone, Default, Deserialize, Serialize)]
 pub struct Relay {
     pending: HashMap<Uuid, VecDeque<(u64, Notice)>>,
 }

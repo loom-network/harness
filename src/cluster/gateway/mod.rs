@@ -19,7 +19,7 @@ use tokio::task::JoinSet;
 #[serde(deny_unknown_fields)]
 pub(crate) struct Config {
     pub(crate) listen: SocketAddr,
-    pub(crate) proxies: [Node; 2],
+    pub(crate) proxies: Vec<Node>,
 }
 
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq)]
@@ -35,12 +35,16 @@ impl Config {
             self.listen.port() > 0 && (!offline_fixture || self.listen.ip().is_loopback()),
             "Invalid gateway listener"
         );
+        ensure!(
+            (1..=2).contains(&self.proxies.len()),
+            "A gateway needs one or two local proxies"
+        );
         let mut ports = HashSet::from([self.listen.port()]);
         ensure!(
             ports.insert(coordinator.port()),
             "Gateway and coordinator ports must differ"
         );
-        for node in self.proxies {
+        for node in &self.proxies {
             for address in [node.game, node.admin] {
                 ensure!(
                     address.ip().is_loopback()
@@ -64,14 +68,11 @@ impl Config {
         coordinator: SocketAddr,
         local: SocketAddr,
     ) -> Result<Arc<AtomicBool>> {
-        let other = self
-            .proxies
-            .iter()
-            .copied()
-            .find(|node| node.game != local)
-            .ok_or_else(|| anyhow::anyhow!("Missing peer proxy"))?;
-        let probe = Probe::new(coordinator, self.listen)?;
         let ready = Arc::new(AtomicBool::new(false));
+        let Some(other) = self.proxies.iter().copied().find(|node| node.game != local) else {
+            return Ok(ready);
+        };
+        let probe = Probe::new(coordinator, self.listen)?;
         let destination = ready.clone();
         tokio::spawn(async move {
             let mut updates = tokio::time::interval(Duration::from_millis(500));
@@ -87,7 +88,7 @@ impl Config {
 
 pub(super) struct Gateway {
     listener: TcpListener,
-    proxies: [Node; 2],
+    proxies: Arc<[Node]>,
     probe: Arc<Probe>,
     address: Arc<ForwardedAddress>,
 }
@@ -106,7 +107,7 @@ impl Gateway {
         eprintln!("Gateway listening on {}", listener.local_addr()?);
         Ok(Some(Self {
             listener,
-            proxies: config.proxies,
+            proxies: Arc::from(config.proxies.as_slice()),
             probe,
             address: Arc::new(ForwardedAddress::new(token)),
         }))
@@ -124,7 +125,7 @@ impl Gateway {
                     if connections.len() >= 512 || !limits.accept(peer.ip()) {
                         continue;
                     }
-                    connections.spawn(relay(client, self.proxies, self.probe.clone(), self.address.clone()));
+                    connections.spawn(relay(client, self.proxies.clone(), self.probe.clone(), self.address.clone()));
                 }
                 _ = connections.join_next(), if !connections.is_empty() => {}
                 signal = &mut shutdown => return signal.map_err(Into::into),
@@ -135,13 +136,18 @@ impl Gateway {
 
 async fn relay(
     mut client: TcpStream,
-    proxies: [Node; 2],
+    proxies: Arc<[Node]>,
     probe: Arc<Probe>,
     address: Arc<ForwardedAddress>,
 ) {
-    let (primary, secondary) =
-        tokio::join!(probe.accepting(proxies[0]), probe.accepting(proxies[1]));
-    for (node, readiness) in proxies.into_iter().zip([primary, secondary]) {
+    let secondary = async {
+        match proxies.get(1) {
+            Some(node) => probe.accepting(*node).await,
+            None => None,
+        }
+    };
+    let (primary, secondary) = tokio::join!(probe.accepting(proxies[0]), secondary);
+    for (node, readiness) in proxies.iter().zip([primary, secondary]) {
         let Some(readiness) = readiness else {
             continue;
         };

@@ -2,6 +2,7 @@ use crate::config::Config;
 use crate::routing::control::{Admission, Health, Network};
 use anyhow::{Result, ensure};
 use std::sync::Arc;
+use std::sync::atomic::Ordering;
 use std::time::Duration;
 use tokio::sync::{Mutex, watch};
 use tokio::task::JoinSet;
@@ -11,6 +12,7 @@ pub struct Runtime {
     pub audience: super::audience::Registry,
     pub draining: Arc<std::sync::atomic::AtomicBool>,
     gateway_peer: Option<Arc<std::sync::atomic::AtomicBool>>,
+    coordination_ready: Option<Arc<std::sync::atomic::AtomicBool>>,
     current: watch::Sender<Network>,
     pub web: harness_web::Web,
     pub(crate) maintenance: super::maintenance::Queue,
@@ -31,6 +33,10 @@ impl Runtime {
             })
             .transpose()?;
         let mut network = Network::new(config)?;
+        let coordination_ready = network
+            .cluster
+            .as_ref()
+            .and_then(crate::cluster::Cluster::watch_storage);
         if network.cluster.is_none() {
             network.journal = Some(super::recovery::Journal::open(
                 std::path::Path::new(path).with_extension("handoffs"),
@@ -44,6 +50,7 @@ impl Runtime {
             audience,
             draining: Default::default(),
             gateway_peer,
+            coordination_ready,
             current,
             web,
             maintenance: Default::default(),
@@ -82,7 +89,15 @@ impl Runtime {
     pub(crate) fn replacement_ready(&self) -> bool {
         self.gateway_peer
             .as_ref()
-            .is_none_or(|ready| ready.load(std::sync::atomic::Ordering::Acquire))
+            .is_none_or(|ready| ready.load(Ordering::Acquire))
+    }
+
+    pub(crate) fn accepting_connections(&self) -> bool {
+        !self.draining.load(Ordering::Acquire)
+            && self
+                .coordination_ready
+                .as_ref()
+                .is_none_or(|ready| ready.load(Ordering::Acquire))
     }
 
     pub(crate) fn claim_maintenance(

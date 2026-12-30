@@ -95,7 +95,7 @@ impl Session {
             other => other,
         };
         match result {
-            Ok(prepared) => self.transfer(prepared, false, trace).await,
+            Ok(prepared) => Box::pin(self.transfer(prepared, false, trace)).await,
             Err(error) => {
                 let reference = trace.id();
                 trace.finish(false, &error.to_string());
@@ -214,7 +214,7 @@ impl Session {
             result => result,
         };
         match result {
-            Ok(prepared) => self.transfer(prepared, lost, trace).await,
+            Ok(prepared) => Box::pin(self.transfer(prepared, lost, trace)).await,
             Err(_) => {
                 let reference = trace.id();
                 trace.finish(false, "No fallback available");

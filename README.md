@@ -135,6 +135,16 @@ harness.exe harness.toml gateway --standby
 
 The coordinator standby waits for the ledger lock before taking over. The gateway standby takes over the public port. Players can reconnect on the same address and recover their session route after a gateway exit. The coordinator and gateway can be restarted independently. The lock and listener are local to the host. Short-lived addon broadcasts in the coordinator's memory expire on coordinator exit.
 
+### Multiple proxy hosts
+
+Use `cluster.postgres_namespace` in place of `cluster.state` to run coordinators on separate hosts against a shared PostgreSQL ledger. Give each proxy a unique `cluster.id`, use the same namespace across hosts, and set `HARNESS_COORDINATOR_DATABASE_URL` for each coordinator. Remote PostgreSQL connections require `sslmode=verify-full`. Start a coordinator and a gateway on each host. Each gateway can serve one or two local proxies. The PostgreSQL role needs access to the `harness_coordination_v1` table and permission to create it on first use.
+
+Point the public address and `cluster.replacement` at a source-preserving TCP load balancer in front of those gateways. Check health with a Minecraft status request so the balancer can exclude an ingress that has lost access to the ledger. Keep PostgreSQL and Loom reachable when a proxy host goes down. Use the same authenticated loopback game and control endpoints on both proxy hosts, for example through private tunnels to each backend. For database-host failover, use a PostgreSQL service with synchronous replication and a single writable primary.
+
+The PostgreSQL coordinators serialize lease changes, handoffs, and queue updates against the same ledger. A reconnect can wait for the failed proxy's lease to expire before the surviving proxy claims the player. A gateway with a single local proxy stops accepting new connections during a drain. Automatic drain transfers require a second accepting local proxy.
+
+Set `HARNESS_TEST_COORDINATOR_DATABASE_URL` to a disposable database and run `node tools/integration/postgres-failover.cjs` to simulate two sites. The test uses distinct coordinator, proxy and gateway processes and a shared public listener.
+
 Run `harness.exe doctor harness.toml` against a running network. It checks the configured Minecraft protocols at the public entry, authenticates to management and coordination endpoints, and checks backend game ports, adapter capabilities, and on-demand directories. On Paper, it verifies the Velocity forwarding secret and confirms that the backend refuses an unreserved admission.
 
 In-game switches to managed routes share a queue across both proxies. The coordinator preserves a player's ticket and position when they reconnect through the gateway. Players keep their place for up to 60 seconds away, within the route's startup deadline. They stay on the source server until it is their turn and the destination can accept them. The gateway authenticates the original client address with the cluster token so Paper can receive it through modern forwarding. To enable address forwarding on an existing gateway, upgrade the coordinator before the game proxies.

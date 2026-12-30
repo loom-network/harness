@@ -134,6 +134,7 @@ impl Config {
         }
         let mut addresses = HashSet::from([self.listen]);
         if let Some(cluster) = &self.cluster {
+            cluster.validate_storage()?;
             ensure!(
                 cluster.address.ip().is_loopback() && addresses.insert(cluster.address),
                 "Invalid cluster address"

@@ -1,6 +1,7 @@
 mod failover;
 pub(crate) mod gateway;
 mod service;
+mod storage_health;
 use anyhow::{Context, Result, ensure};
 use harness_coordination::{Identity, Reply, Request};
 use serde::Deserialize;
@@ -13,10 +14,27 @@ use uuid::Uuid;
 #[serde(deny_unknown_fields)]
 pub struct Config {
     pub address: SocketAddr,
-    pub state: PathBuf,
+    pub state: Option<PathBuf>,
+    pub postgres_namespace: Option<String>,
     pub id: Uuid,
     pub replacement: Option<SocketAddr>,
     pub gateway: Option<gateway::Config>,
+}
+
+impl Config {
+    pub(crate) fn validate_storage(&self) -> Result<()> {
+        ensure!(
+            self.state.is_some() != self.postgres_namespace.is_some(),
+            "Configure exactly one of cluster.state or cluster.postgres_namespace"
+        );
+        ensure!(
+            self.postgres_namespace
+                .as_deref()
+                .is_none_or(harness_coordination::valid_namespace),
+            "Invalid PostgreSQL coordination namespace"
+        );
+        Ok(())
+    }
 }
 
 #[derive(Clone)]
@@ -39,6 +57,10 @@ fn token(key: &str) -> Result<String> {
 }
 
 impl Cluster {
+    pub(crate) fn watch_storage(&self) -> Option<std::sync::Arc<std::sync::atomic::AtomicBool>> {
+        self.config.postgres_namespace.as_ref()?;
+        Some(storage_health::watch(self.clone()))
+    }
     pub(crate) fn forwarded_address(&self) -> Option<gateway::ForwardedAddress> {
         self.config
             .gateway

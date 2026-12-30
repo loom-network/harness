@@ -6,7 +6,7 @@ use axum::{
     http::{HeaderMap, StatusCode},
     routing::post,
 };
-use harness_coordination::{Authority, Reply, Request};
+use harness_coordination::{Authority, PostgresAuthority, Reply, Request, StorageUnavailable};
 use std::path::Path;
 use std::sync::{Arc, Mutex};
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -14,9 +14,39 @@ use subtle::ConstantTimeEq;
 
 #[derive(Clone)]
 struct Service {
-    authority: Arc<Mutex<Authority>>,
+    authority: Store,
     lease_token: Arc<str>,
     admin_token: Arc<str>,
+}
+
+#[derive(Clone)]
+enum Store {
+    Disk(Arc<Mutex<Authority>>),
+    Postgres(PostgresAuthority),
+}
+
+impl Store {
+    async fn execute(self, request: Request) -> Result<Reply, StatusCode> {
+        let result = match self {
+            Self::Disk(authority) => {
+                let now = SystemTime::now()
+                    .duration_since(UNIX_EPOCH)
+                    .unwrap_or_default()
+                    .as_secs();
+                tokio::task::spawn_blocking(move || authority.lock().unwrap().execute(request, now))
+                    .await
+                    .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?
+            }
+            Self::Postgres(authority) => authority.execute(request).await,
+        };
+        result.map_err(|error| {
+            if error.is::<StorageUnavailable>() {
+                StatusCode::SERVICE_UNAVAILABLE
+            } else {
+                StatusCode::CONFLICT
+            }
+        })
+    }
 }
 
 async fn handle(
@@ -37,27 +67,17 @@ async fn handle(
     if admin != (uri.path() == "/admin") || !bool::from(raw.ct_eq(token.as_bytes())) {
         return Err(StatusCode::UNAUTHORIZED);
     }
-    let now = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .unwrap_or_default()
-        .as_secs();
-    let reply = tokio::task::spawn_blocking(move || {
-        service.authority.lock().unwrap().execute(request, now)
-    })
-    .await
-    .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR)?
-    .map_err(|_| StatusCode::CONFLICT)?;
-    Ok(Json(reply))
+    Ok(Json(service.authority.execute(request).await?))
 }
 
 pub(super) async fn serve(config: &Config, independent: bool, standby: bool) -> Result<()> {
     let lease_token = token("HARNESS_CLUSTER_TOKEN")?;
     let admin_token = format!("Bearer {}", token("HARNESS_ADMIN_TOKEN")?).into();
-    let Some(authority) = authority(&config.state, standby).await? else {
+    let Some(authority) = store(config, standby).await? else {
         return Ok(());
     };
     let service = Service {
-        authority: Arc::new(Mutex::new(authority)),
+        authority,
         lease_token: format!("Bearer {lease_token}").into(),
         admin_token,
     };
@@ -94,6 +114,23 @@ pub(super) async fn serve(config: &Config, independent: bool, standby: bool) -> 
     } else {
         control.await
     }
+}
+
+async fn store(config: &Config, standby: bool) -> Result<Option<Store>> {
+    if let Some(namespace) = &config.postgres_namespace {
+        let url = std::env::var("HARNESS_COORDINATOR_DATABASE_URL")
+            .context("Set HARNESS_COORDINATOR_DATABASE_URL for PostgreSQL coordination")?;
+        return Ok(Some(Store::Postgres(
+            PostgresAuthority::connect(&url, namespace).await?,
+        )));
+    }
+    let path = config
+        .state
+        .as_deref()
+        .context("Missing coordinator ledger path")?;
+    Ok(authority(path, standby)
+        .await?
+        .map(|disk| Store::Disk(Arc::new(Mutex::new(disk)))))
 }
 
 async fn authority(path: &Path, standby: bool) -> Result<Option<Authority>> {

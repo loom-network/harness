@@ -1,4 +1,6 @@
+mod disk;
 mod handoff;
+mod postgres;
 mod queue;
 mod relay;
 pub use handoff::{HandoffChange, HandoffEndpoint, HandoffRoute};
@@ -10,8 +12,9 @@ mod queue_test;
 #[cfg(test)]
 mod tests;
 
+pub use disk::Authority;
+pub use postgres::{PostgresAuthority, StorageUnavailable, valid_namespace};
 use serde::{Deserialize, Serialize};
-pub use state::Authority;
 use uuid::Uuid;
 
 #[derive(Clone, Copy, Serialize, Deserialize)]
