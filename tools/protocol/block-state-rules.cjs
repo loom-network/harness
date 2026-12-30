@@ -54,4 +54,4 @@ function blockStates(source, target, key) {
     .flatMap(([from, to]) => pairs(from, to));
 }
 
-module.exports = { blockStates };
+module.exports = { blockStates, digit, layout };

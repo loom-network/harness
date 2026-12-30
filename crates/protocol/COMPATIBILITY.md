@@ -24,7 +24,8 @@ and typed item data. Protocol 774 adds the environment and timeline registries
 and remaps item component IDs. Protocol 775 adds world clocks, expanded mob
 variants, and nested item templates. The 26.1.2 protocol fixture passes world
 entry, switches, command trees, menu clicks, and both native dialog callbacks.
-Vanilla 26.1.2 qualification is in progress.
+Vanilla 26.1.2 rendered both Loom worlds, completed `/server`, and delivered
+one submit and one cancel callback after the chunk fluid counts were added.
 Protocol 776 adds the session ID, gameplay login flag, scoreboard team fields,
 and updated registries. A 26.2 packet probe decoded both Loom worlds and their
 command trees, switched servers, clicked a menu, and submitted and cancelled
