@@ -1,4 +1,5 @@
 mod process;
+mod record;
 mod retirement;
 
 use super::backend::Player;
@@ -24,22 +25,21 @@ impl Instances {
     }
 
     pub(super) async fn observe(&self, network: &Network, id: &str, health: Option<&Health>) {
-        let slot = self.0.lock().unwrap().get(id).cloned();
-        if let Some(slot) = slot
-            && let Ok(mut process) = slot.try_lock()
-        {
-            match process.poll() {
-                Ok(Some(status)) => eprintln!("Managed Loom server {id} exited: {status}"),
-                Err(error) => eprintln!("Managed Loom server {id}: {error:#}"),
-                Ok(None) => {}
-            }
-            if let Some(idle) = network.config.servers[id]
-                .on_demand
-                .as_ref()
-                .and_then(|settings| settings.idle_timeout())
-            {
-                retirement::tick(network, &mut process, id, health, idle).await;
-            }
+        let server = &network.config.servers[id];
+        let settings = server.on_demand.as_ref().expect("managed server");
+        let slot = self.slot(id);
+        let Ok(mut process) = slot.try_lock() else {
+            return;
+        };
+        match process.observe(settings, health, || {
+            available(server.address, server.control)
+        }) {
+            Ok(Some(status)) => eprintln!("Managed Loom server {id} exited: {status}"),
+            Err(error) => eprintln!("Managed Loom server {id}: {error:#}"),
+            Ok(None) => {}
+        }
+        if let Some(idle) = settings.idle_timeout() {
+            retirement::tick(network, &mut process, id, health, idle).await;
         }
     }
 }
@@ -148,7 +148,7 @@ impl Network {
         let settings = server.on_demand.as_ref().expect("managed server");
         let slot = self.instances.slot(id);
         let mut process = slot.lock().await;
-        process.poll()?;
+        process.poll(settings)?;
         if let Some(started) = process.launched() {
             return Ok(if started.elapsed() < settings.startup_timeout() {
                 Wake::Warming
@@ -170,6 +170,9 @@ impl Network {
             } else {
                 Wake::Reachable
             });
+        }
+        if record::Record::read(settings)?.is_some_and(|record| record.warming(settings)) {
+            return Ok(Wake::Warming);
         }
         if !available(server.address, server.control) {
             return Ok(Wake::Unavailable);

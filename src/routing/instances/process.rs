@@ -1,4 +1,6 @@
+use super::record::Record;
 use crate::config::ManagedServer;
+use crate::routing::control::Health;
 use anyhow::{Context, Result};
 use std::fs::{File, OpenOptions, TryLockError};
 use std::process::{ExitStatus, Stdio};
@@ -12,12 +14,13 @@ pub(super) struct Process {
     launched: Option<Instant>,
     retry_at: Option<Instant>,
     _lease: Option<File>,
-    launch: Option<Uuid>,
+    record: Option<Record>,
+    absent_since: Option<Instant>,
     idle: super::retirement::Idle,
 }
 
 impl Process {
-    pub(super) fn poll(&mut self) -> Result<Option<ExitStatus>> {
+    pub(super) fn poll(&mut self, settings: &ManagedServer) -> Result<Option<ExitStatus>> {
         let Some(child) = self.child.as_mut() else {
             return Ok(None);
         };
@@ -25,10 +28,7 @@ impl Process {
             .try_wait()
             .context("Cannot read the Loom process status")?;
         if status.is_some() {
-            *self = Self {
-                retry_at: Some(Instant::now() + Duration::from_secs(2)),
-                ..Self::default()
-            };
+            self.release(settings)?;
         }
         Ok(status)
     }
@@ -38,11 +38,76 @@ impl Process {
     }
 
     pub(super) fn can_launch(&self) -> bool {
-        self.child.is_none() && self.retry_at.is_none_or(|retry| Instant::now() >= retry)
+        self.record.is_none() && self.retry_at.is_none_or(|retry| Instant::now() >= retry)
     }
 
-    pub(super) fn retirement(&mut self) -> Option<(Uuid, &mut super::retirement::Idle)> {
-        self.launch.map(|launch| (launch, &mut self.idle))
+    pub(super) fn retirement(
+        &mut self,
+        boot: Uuid,
+    ) -> Option<(Uuid, &mut super::retirement::Idle)> {
+        self.record
+            .filter(|record| record.boot == Some(boot))
+            .map(|record| (record.launch, &mut self.idle))
+    }
+
+    pub(super) fn reset_idle(&mut self) {
+        self.idle.reset_observation();
+    }
+
+    fn release(&mut self, settings: &ManagedServer) -> Result<()> {
+        let result = Record::clear(settings);
+        *self = Self {
+            retry_at: Some(Instant::now() + Duration::from_secs(2)),
+            ..Self::default()
+        };
+        result
+    }
+
+    pub(super) fn observe(
+        &mut self,
+        settings: &ManagedServer,
+        health: Option<&Health>,
+        ports_available: impl FnOnce() -> bool,
+    ) -> Result<Option<ExitStatus>> {
+        let status = self.poll(settings)?;
+        if let Some(health) = health {
+            self.absent_since = None;
+            if self.record.is_none()
+                && health
+                    .capabilities
+                    .iter()
+                    .any(|cap| cap == "instance_retirement")
+            {
+                self.adopt(settings, health.boot)?;
+            }
+            if let Some(mut confirmed) = self.record.filter(|record| record.boot.is_none()) {
+                confirmed.boot = Some(health.boot);
+                confirmed.write(settings)?;
+                self.record = Some(confirmed);
+            }
+        } else if self.child.is_none() && self.record.is_some() && ports_available() {
+            let since = self.absent_since.get_or_insert_with(Instant::now);
+            if since.elapsed() >= Duration::from_secs(2) {
+                self.release(settings)?;
+            }
+        } else {
+            self.absent_since = None;
+        }
+        Ok(status)
+    }
+
+    fn adopt(&mut self, settings: &ManagedServer, boot: Uuid) -> Result<()> {
+        let Some(lease) = Self::lease(settings)? else {
+            return Ok(());
+        };
+        if let Some(record) = Record::read(settings)?
+            && record.boot.is_none_or(|recorded| recorded == boot)
+        {
+            // Loom verifies the durable launch ID and its current boot ID before retirement.
+            self.record = Some(record);
+            self._lease = Some(lease);
+        }
+        Ok(())
     }
 
     pub(super) fn lease(settings: &ManagedServer) -> Result<Option<File>> {
@@ -61,10 +126,11 @@ impl Process {
     }
 
     pub(super) fn launch(&mut self, settings: &ManagedServer, lease: File) -> Result<()> {
-        let launch = Uuid::new_v4();
+        let record = Record::new();
+        record.write(settings)?;
         let child = Command::new(&settings.executable)
             .args(&settings.arguments)
-            .env("HARNESS_MANAGED_INSTANCE", launch.to_string())
+            .env("HARNESS_MANAGED_INSTANCE", record.launch.to_string())
             .current_dir(&settings.directory)
             .stdin(Stdio::null())
             .stdout(Stdio::inherit())
@@ -75,13 +141,14 @@ impl Process {
                 let now = Instant::now();
                 self.child = Some(child);
                 self.launched = Some(now);
-                self.launch = Some(launch);
+                self.record = Some(record);
                 self._lease = Some(lease);
                 self.retry_at = None;
                 Ok(())
             }
             Err(error) => {
                 self.retry_at = Some(Instant::now() + Duration::from_secs(2));
+                Record::clear(settings)?;
                 Err(error).context("Cannot launch the managed Loom server")
             }
         }

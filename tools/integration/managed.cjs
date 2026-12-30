@@ -13,7 +13,9 @@ async function main() {
   const secondPort = 25636;
   const marker = path.join(survival.dir, "fixture-launches");
   const cleanup = path.join(survival.dir, "fixture-stop");
-  const testRetirement = process.env.HARNESS_TEST_MANAGED_RETIRE === "1";
+  const recover = process.env.HARNESS_TEST_MANAGED_RECOVERY === "1";
+  const testRetirement = recover || process.env.HARNESS_TEST_MANAGED_RETIRE === "1";
+  const env = { ...fixture.env, ...(recover ? { HARNESS_TEST_MANAGED_GATE: "1" } : {}) };
   let config = fs.readFileSync(fixture.file, "utf8");
   for (const server of Object.values(fixture.servers)) {
     config = config.replace(`control = "${host}:${server.relay}"`,
@@ -37,12 +39,18 @@ async function main() {
 
   const proxies = [];
   const clients = [];
+  async function startProxies() {
+    for (const file of [fixture.file, second]) {
+      const proxy = await serveProxy(file, env);
+      proxies.push(proxy);
+      proxy.stderr.pipe(process.stderr, { end: false });
+    }
+  }
+
   try {
     start(hub);
     await waitForState("hub ready", async () => (await status(hub).catch(() => undefined))?.ready, 120000);
-    proxies.push(await serveProxy(fixture.file, fixture.env));
-    proxies.push(await serveProxy(second, fixture.env));
-    for (const proxy of proxies) proxy.stderr.pipe(process.stderr, { end: false });
+    await startProxies();
     // The packet client times out on keep-alive gaps, including during rapid
     // switches when the next Loom server starts a fresh keep-alive interval.
     clients.push(connect("ManagedDemand", "hub.test", proxyPort, false, { checkTimeoutInterval: 60000 }));
@@ -54,19 +62,40 @@ async function main() {
     const [packet] = await Promise.all([
       loginRejected.then(([reply]) => reply),
       command(clients[0], "server games", "games is starting"),
-      waitFor(clients[0], "Connected to survival", 120000),
+      recover ? undefined : waitFor(clients[0], "Connected to survival", 120000),
     ]);
     assert.match(JSON.stringify(packet), /Your server is starting/);
+    if (recover) {
+      const record = path.join(survival.dir, ".harness-instance.json");
+      const before = fs.readFileSync(record, "utf8");
+      assert.equal(JSON.parse(before).boot, null);
+      await Promise.all(proxies.splice(0).map(crash));
+      await startProxies();
+      const probe = connect("ManagedRecovery", "survival.test", secondPort);
+      clients.push(probe);
+      const [waiting] = await once(probe, "disconnect", { signal: AbortSignal.timeout(10000) });
+      assert.match(JSON.stringify(waiting), /Your server is starting/);
+      assert.equal(fs.readFileSync(record, "utf8"), before);
+      assert.ok(!fs.existsSync(marker));
+      fs.writeFileSync(path.join(survival.dir, "fixture-start"), "start\n");
+    }
     await waitForState("managed launch record", () => fs.existsSync(marker));
     await waitForState("survival ready", async () => (await status(survival).catch(() => undefined))?.ready,
       120000);
     assert.match(fs.readFileSync(marker, "utf8"), /^\d+\r?\n$/);
+    let player = clients[0];
+    if (recover) {
+      player = connect("ManagedAdopted", "survival.test", proxyPort, false, { checkTimeoutInterval: 60000 });
+      clients.push(player);
+      await waitFor(player, "Connected to survival");
+    }
     const health = await status(survival);
-    assert.deepEqual(health.online, [clients[0].uuid]);
+    assert.deepEqual(health.online, [player.uuid]);
     assert.equal(health.reserved, 0);
     assert.equal((await status(hub)).players, 0);
     console.log("Cold routes started one Loom instance across two proxies and admitted only after readiness");
-    if (testRetirement) await verifyRetirement(clients[0], survival, health);
+    if (testRetirement) await verifyRetirement(player, survival, health);
+    if (recover) console.log("Proxy replacement adopted the original JVM launch across the startup gap");
   } finally {
     for (const client of clients) client.end();
     await Promise.all(proxies.map(crash));

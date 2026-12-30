@@ -11,21 +11,24 @@ pub(super) struct Idle {
 }
 
 impl Idle {
-    fn due(&mut self, health: Option<&Health>, timeout: Duration) -> Option<Uuid> {
+    pub(super) fn reset_observation(&mut self) {
+        self.observed = None;
+    }
+
+    fn due(&mut self, health: &Health, timeout: Duration) -> Option<Uuid> {
         let now = Instant::now();
-        let Some(health) = health.filter(|health| {
-            health.ready
-                && !health.draining
-                && health.players == 0
-                && health.reserved == 0
-                && health
-                    .capabilities
-                    .iter()
-                    .any(|capability| capability == "instance_retirement")
-        }) else {
-            self.observed = None;
+        if !health.ready
+            || health.draining
+            || health.players != 0
+            || health.reserved != 0
+            || !health
+                .capabilities
+                .iter()
+                .any(|cap| cap == "instance_retirement")
+        {
+            self.reset_observation();
             return None;
-        };
+        }
         let (boot, since) = self.observed.unwrap_or((health.boot, now));
         if boot != health.boot {
             self.observed = Some((health.boot, now));
@@ -46,7 +49,11 @@ pub(super) async fn tick(
     health: Option<&Health>,
     timeout: Duration,
 ) {
-    let Some((launch, idle)) = process.retirement() else {
+    let Some(health) = health else {
+        process.reset_idle();
+        return;
+    };
+    let Some((launch, idle)) = process.retirement(health.boot) else {
         return;
     };
     let Some(boot) = idle.due(health, timeout) else {
