@@ -52,6 +52,13 @@ impl Target {
     }
 
     pub(in crate::translation) fn modern_attribute(self, id: usize) -> Option<usize> {
+        if self == Self::Java1215 {
+            return match id {
+                0..=7 => Some(id),
+                9..=32 => Some(id - 1),
+                _ => None,
+            };
+        }
         if self >= Self::Java262 {
             map(to::ATTRIBUTES, id)
         } else {
@@ -86,6 +93,14 @@ impl Target {
     }
 
     pub(in crate::translation) fn modern_argument(self, id: usize) -> Option<usize> {
+        if self == Self::Java1215 {
+            return match id {
+                0..=16 => Some(id),
+                18..=54 => Some(id - 1),
+                56 => Some(54),
+                _ => None,
+            };
+        }
         let id = if self >= Self::Java263 {
             map(to263::COMMAND_ARGUMENTS, id)?
         } else {

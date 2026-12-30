@@ -107,6 +107,12 @@ pub(super) fn body<'a>(
             let mut output = Vec::with_capacity(payload.len());
             varint(fields.int()?, &mut output);
             let action = fields.int()?;
+            if target == Target::Java1215 {
+                ensure!(action <= 8, "Invalid 1.21.5 player action");
+                fields.int()?;
+                fields.finish()?;
+                return Ok(Cow::Borrowed(payload));
+            }
             ensure!(action <= 6, "Invalid 1.21.6 player action");
             varint(action + 2, &mut output);
             varint(fields.int()?, &mut output);

@@ -158,7 +158,7 @@ async function verifyVirtualMenu(client, version, key = minecraftData(version).i
   console.log(`${version} clicked a Harness menu with the correct item registry ID`);
 }
 
-async function verifyLegacy(client) {
+async function verifyLegacy(client, version) {
   const { window, contents } = await openMenu(client, "bridgedialog", /Enabled/);
   const reply = waitFor(client, "Bridge submitted: true");
   client.write("window_click", {
@@ -168,10 +168,10 @@ async function verifyLegacy(client) {
     mouseButton: 0,
     mode: 0,
     changedSlots: [],
-    cursorItem: { itemCount: 0 },
+    ...(version === "1.21.1" ? { cursorItem: { itemCount: 0 } } : {}),
   });
   await reply;
-  console.log("1.21.1 used the existing form menu");
+  console.log(`${version} used the existing form menu`);
 }
 
 module.exports = { install, verifyModern, verifyLegacy, verifyVirtualMenu };

@@ -40,7 +40,12 @@ pub fn supplemental_registries(target: Target) -> impl Iterator<Item = &'static 
             ]
         })
     };
-    variants.iter().chain(common)
+    let supported = if target >= Target::Java1216 {
+        common.as_slice()
+    } else {
+        &common[..1]
+    };
+    variants.iter().chain(supported)
 }
 
 impl Target {

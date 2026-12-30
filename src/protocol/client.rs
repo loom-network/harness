@@ -13,6 +13,7 @@ pub(crate) enum ClientProtocol {
 impl ClientProtocol {
     pub(crate) fn experimental(version: usize) -> Option<Self> {
         match version {
+            770 => Some(Self::Bridged(Target::Java1215)),
             771 => Some(Self::Bridged(Target::Java1216)),
             772 => Some(Self::Bridged(Target::Java1218)),
             773 => Some(Self::Bridged(Target::Java1219)),
@@ -39,6 +40,7 @@ impl ClientProtocol {
     pub(crate) fn version(self) -> u32 {
         match self {
             Self::Java1211 => 767,
+            Self::Bridged(Target::Java1215) => 770,
             Self::Bridged(Target::Java1216) => 771,
             Self::Bridged(Target::Java1218) => 772,
             Self::Bridged(Target::Java1219) => 773,
@@ -54,6 +56,7 @@ impl ClientProtocol {
     pub(crate) fn name(self) -> &'static str {
         match self {
             Self::Java1211 => "1.21.1",
+            Self::Bridged(Target::Java1215) => "1.21.5",
             Self::Bridged(Target::Java1216) => "1.21.6",
             Self::Bridged(Target::Java1218) => "1.21.7–1.21.8",
             Self::Bridged(Target::Java1219) => "1.21.9–1.21.10",
@@ -214,7 +217,9 @@ impl ClientLink {
                 ));
             }
             if packet.name == "player_input" {
-                if let Some(frame) = self.entities.input(body)? {
+                if target >= Target::Java1216
+                    && let Some(frame) = self.entities.input(body)?
+                {
                     return Ok(ClientPacket::Game(frame));
                 }
                 continue;

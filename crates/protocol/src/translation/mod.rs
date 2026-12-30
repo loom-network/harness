@@ -1,4 +1,4 @@
-//! Packet identities for translating a 1.21.6 client against a 1.21.1 backend.
+//! Packet translation for newer Java clients on 1.21.1 backends.
 
 mod banner_tags;
 mod chunk_sections;
@@ -9,6 +9,7 @@ mod entity_state;
 mod inventory;
 mod item_components;
 mod java12111;
+mod java1215;
 mod java1219;
 mod java261;
 mod java262;

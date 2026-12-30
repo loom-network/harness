@@ -1,6 +1,8 @@
 mod clientbound;
 mod java12111_clientbound;
 mod java12111_serverbound;
+mod java1215_clientbound;
+mod java1215_serverbound;
 mod java1218_clientbound;
 mod java1218_serverbound;
 mod java1219_clientbound;
@@ -33,6 +35,7 @@ pub enum Registry {
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Target {
+    Java1215,
     #[default]
     Java1216,
     Java1218,
@@ -76,6 +79,9 @@ macro_rules! edge {
 
 impl Target {
     pub(super) fn clientbound_entity(self, legacy: usize) -> Option<usize> {
+        if self == Self::Java1215 {
+            return self.registry_id(Registry::Entity, Flow::Clientbound, legacy);
+        }
         // Boat models split into distinct entity types. Potion throws use the splash type.
         let base = match legacy {
             10 => 85,
@@ -93,6 +99,13 @@ impl Target {
 
     /// Composes the registry transitions in protocol order.
     pub fn registry_id(self, registry: Registry, flow: Flow, id: usize) -> Option<usize> {
+        if self == Self::Java1215 {
+            let table = match flow {
+                Flow::Clientbound => ranges!(java1215_clientbound, registry),
+                Flow::Serverbound => ranges!(java1215_serverbound, registry),
+            };
+            return map(table, id);
+        }
         match flow {
             Flow::Clientbound => {
                 let modern = registry_id(registry, flow, id)?;

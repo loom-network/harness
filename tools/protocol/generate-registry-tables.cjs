@@ -27,6 +27,11 @@ function edge(source, target, prefix = "", layout = registries, aliases = {}) {
 
 edge(backend, client);
 
+const java1215 = schema(releases.find(release => release.protocol === 770));
+edge(backend, java1215, "java1215_", registries, {
+  ENTITIES: { boat: "oak_boat", chest_boat: "oak_chest_boat", potion: "splash_potion" },
+});
+
 const next = schema(releases.find(release => release.protocol === 772));
 assert.deepEqual(next.protocol, client.protocol, "Protocol 772 needs packet layout conversions");
 for (const key of ["BLOCKS", "ENTITIES", "EFFECTS", "PARTICLES"]) {

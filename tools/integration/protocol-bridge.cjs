@@ -62,13 +62,17 @@ function entered(client, server) {
   ]);
 }
 
+async function enterBoth(client) {
+  await entered(client, "hub");
+  const transfer = entered(client, "survival");
+  client.write("chat_command", { command: "server survival" });
+  await transfer;
+}
+
 async function modern(version, expectedCallbacks) {
   const client = connectModern(version);
   try {
-    await entered(client, "hub");
-    const transfer = entered(client, "survival");
-    client.write("chat_command", { command: "server survival" });
-    await transfer;
+    await enterBoth(client);
     console.log(`${version} entered both 1.21.1 Loom worlds and received their command trees`);
     await verifyModern(client, version, expectedCallbacks);
     await verifyVirtualMenu(client, version);
@@ -77,15 +81,14 @@ async function modern(version, expectedCallbacks) {
   }
 }
 
-async function legacy() {
-  const client = connect("LegacyBridge", "hub.test", proxyPort);
+async function legacy(version) {
+  const client = version === "1.21.1"
+    ? connect("LegacyBridge", "hub.test", proxyPort) : connectModern(version);
   try {
-    await entered(client, "hub");
-    const transfer = entered(client, "survival");
-    client.write("chat_command", { command: "server survival" });
-    await transfer;
-    console.log("1.21.1 connected and switched through the same listener");
-    await verifyLegacy(client);
+    await enterBoth(client);
+    console.log(`${version} connected and switched through the same listener`);
+    await verifyLegacy(client, version);
+    if (version === "1.21.5") await verifyVirtualMenu(client, version);
   } finally {
     client.end();
   }
@@ -95,7 +98,7 @@ async function run() {
   const fixture = createFixture();
   install(fixture.root);
   const config = fs.readFileSync(fixture.file, "utf8");
-  fs.writeFileSync(fixture.file, "experimental_protocols = [771, 772, 773, 774, 775, 776]\n" + config);
+  fs.writeFileSync(fixture.file, "experimental_protocols = [770, 771, 772, 773, 774, 775, 776]\n" + config);
   const relays = [];
   let proxy;
   try {
@@ -119,7 +122,10 @@ async function run() {
       { stdio: "inherit" });
     const [code] = await once(probe, "exit");
     assert.equal(code, 0, "Protocol 776 probe failed");
-    await legacy();
+    const early = await mc.ping({ host, port: proxyPort, version: "1.21.5" });
+    assert.equal(early.version.protocol, 770);
+    await legacy("1.21.5");
+    await legacy("1.21.1");
   } finally {
     if (proxy) await crash(proxy);
     await Promise.all(Object.values(fixture.servers).filter(server => server.child).map(stop));
