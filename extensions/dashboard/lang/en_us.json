@@ -1,0 +1,6 @@
+{
+  "help.approve": "Link your browser to the Harness dashboard",
+  "device.denied": "<red>You need dashboard access to link a browser.</red>",
+  "device.invalid": "<red>That code has expired or was already approved. Request a new one.</red>",
+  "device.approved": "<green>Browser approved.</green> <gray>Return to your dashboard.</gray>"
+}

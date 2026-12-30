@@ -1,0 +1,11 @@
+{
+  "help.rank": "Show your current rank.",
+  "help.set": "Change a player’s rank.",
+  "rank.administrator": "Admin",
+  "rank.moderator": "Mod",
+  "rank.supporter": "Supporter",
+  "rank.member": "Member",
+  "rank.prefix": "<bold>[<rank>]</bold> ",
+  "rank.current": "<gray>Rank</gray> <aqua><rank></aqua>",
+  "rank.changed": "<gray>Set rank to</gray> <aqua><rank></aqua>"
+}

@@ -1,0 +1,18 @@
+[package]
+name = "harness-web"
+version = "1.0.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+anyhow = "1"
+axum = { version = "0.8", default-features = false, features = ["http1", "tokio"] }
+hyper = { version = "1", features = ["client", "http1"] }
+hyper-util = { version = "0.1", features = ["tokio"] }
+mime_guess = "2"
+serde = { version = "1", features = ["derive"] }
+tower = { version = "0.5", features = ["util"] }
+tokio = { version = "1", features = ["io-util", "net", "process", "rt", "sync", "time"] }
+
+[lints.rust]
+unsafe_code = "forbid"

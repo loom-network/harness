@@ -1,0 +1,6 @@
+{
+  "name": "social",
+  "version": 1,
+  "pages": [{"id":"parties","title":"Parties","permission":"harness.social.parties"}],
+  "capabilities": ["events", "storage", "routing", "groups", "messages", "cancel", "ui", "presence"]
+}

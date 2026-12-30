@@ -1,0 +1,6 @@
+{
+  "welcome.friendly": "<gray>Hi,</gray> <aqua><player></aqua><gray>!</gray>",
+  "welcome.formal": "<gray>Welcome,</gray> <aqua><player></aqua><gray>.</gray>",
+  "help.welcome": "Show a greeting.",
+  "help.style": "Choose a greeting style."
+}

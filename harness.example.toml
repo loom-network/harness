@@ -1,0 +1,48 @@
+# Replace both secrets with distinct random 32-byte values encoded as hex.
+listen = "127.0.0.1:25565"
+lobby = "hub"
+# default_route = "entry"
+maintenance = "hub"
+# admin_listen = "127.0.0.1:25590"
+
+# Enable only apps declared by installed addons. Defaults to production.
+# [web]
+# development = true
+# [web.apps.gallery]
+# port = 3100
+# [web.apps.portal]
+# port = 3101
+# development = false
+
+[store]
+provider = "sqlite"
+path = "addons/data/harness.sqlite"
+# Remote providers use url_env = "HARNESS_DATABASE_URL" in place of path.
+
+# [ordered_routes]
+# entry = ["hub", "survival"]
+
+[hosts]
+"survival.example.org" = "survival"
+"play.example.org" = "network"
+
+[groups]
+network = ["hub", "survival"]
+
+[modes]
+survival = "survival"
+
+[servers.hub]
+address = "127.0.0.1:25566"
+control = "127.0.0.1:25576"
+secret = "REPLACE_HUB_SECRET"
+
+[servers.survival]
+address = "127.0.0.1:25567"
+control = "127.0.0.1:25577"
+secret = "REPLACE_SURVIVAL_SECRET"
+fallback = ["hub"]
+# placement = true
+# required_channels = ["example:access"]
+# reconnect_only = true
+# permission = "survival.join"

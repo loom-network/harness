@@ -1,0 +1,12 @@
+/target/
+**/target/
+**/.gradle/
+**/build/
+/build/
+/harness.toml
+**/*.handoffs/
+*.log
+*.tmp
+**/node_modules/
+/extensions/dashboard/web/dist/
+/extensions/dashboard/web/.tanstack/

@@ -1,0 +1,13 @@
+{
+  "help.global": "Send a network-wide chat message.",
+  "help.staff": "Send a message to staff.",
+  "help.mute": "Mute a player in network chat.",
+  "help.unmute": "Restore a player’s network chat access.",
+  "chat.muted": "You are muted in network chat.",
+  "chat.length": "Enter up to 256 characters.",
+  "chat.slow": "Wait before sending another message.",
+  "chat.public": "<dark_gray>[</dark_gray><gray><server></gray><dark_gray>]</dark_gray> <aqua><player></aqua> <dark_gray>›</dark_gray> <white><message></white>",
+  "chat.staff": "<gold>[Staff]</gold> <yellow><player></yellow> <dark_gray>›</dark_gray> <white><message></white>",
+  "chat.block": "<player> is muted in network chat.",
+  "chat.unblock": "<player> can use network chat again."
+}

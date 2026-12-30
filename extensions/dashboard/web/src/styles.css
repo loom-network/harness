@@ -1,0 +1,126 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+@import "@fontsource-variable/ibm-plex-sans/wght.css";
+@import "@fontsource/ibm-plex-mono/latin-400.css";
+@import "@fontsource/ibm-plex-mono/latin-500.css";
+@import "@fontsource/ibm-plex-mono/latin-600.css";
+
+@theme inline {
+  --font-sans: "IBM Plex Sans Variable", system-ui, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, monospace;
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--foreground);
+  --color-popover: var(--card);
+  --color-popover-foreground: var(--foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--card);
+  --color-secondary: var(--muted);
+  --color-secondary-foreground: var(--foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--muted);
+  --color-accent-foreground: var(--foreground);
+  --color-destructive: var(--destructive);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--signal);
+  --color-signal: var(--signal);
+  --color-live: var(--live);
+  --color-warning: var(--warning);
+  --radius-sm: 0.22rem;
+  --radius-md: 0.375rem;
+  --radius-lg: 0.55rem;
+  --radius-xl: 0.75rem;
+}
+
+:root {
+  --background: oklch(97.6% 0.007 91);
+  --card: oklch(99.6% 0.003 91);
+  --foreground: oklch(24% 0.015 154);
+  --muted: oklch(93.4% 0.009 88);
+  --muted-foreground: oklch(46.5% 0.014 144);
+  --border: oklch(87.3% 0.01 99);
+  --input: oklch(80% 0.013 99);
+  --signal: oklch(64% 0.196 39);
+  --primary: oklch(54% 0.177 37);
+  --live: oklch(43% 0.086 168);
+  --warning: oklch(47% 0.12 60);
+  --destructive: oklch(48% 0.16 25);
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/65;
+  }
+
+  body {
+    @apply bg-background text-foreground font-sans antialiased;
+    font-variant-numeric: tabular-nums;
+  }
+
+  button:not(:disabled),
+  [role="button"]:not(:disabled),
+  [role="menuitem"] {
+    cursor: pointer;
+  }
+
+  a,
+  button {
+    -webkit-tap-highlight-color: transparent;
+    touch-action: manipulation;
+  }
+
+  a:focus-visible {
+    outline: 2px solid var(--primary);
+    outline-offset: 4px;
+    border-radius: var(--radius-sm);
+  }
+
+  .lucide {
+    stroke-width: 1.7;
+    flex-shrink: 0;
+  }
+
+  ::selection {
+    background: oklch(88.6% 0.08 54);
+    color: var(--foreground);
+  }
+}
+
+@layer components {
+  .bounds {
+    @apply w-full mx-auto max-w-[80rem] px-5 sm:px-8 lg:px-12;
+  }
+
+  .section-title {
+    @apply font-semibold text-lg leading-6 tracking-[-.027em];
+  }
+
+  .app-tab {
+    @apply flex shrink-0 items-center gap-2 py-3 text-sm font-medium text-muted-foreground hover:text-foreground transition-colors duration-150;
+    position: relative;
+  }
+
+  .app-tab[aria-current="page"] {
+    color: var(--foreground);
+  }
+
+  .app-tab[aria-current="page"]::after {
+    content: "";
+    position: absolute;
+    inset-inline: 0;
+    bottom: 0;
+    border-block-end: 2px solid var(--signal);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0s !important;
+    animation-duration: 0s !important;
+  }
+}

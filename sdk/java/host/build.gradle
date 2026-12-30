@@ -1,0 +1,23 @@
+dependencies {
+  implementation project(':api')
+}
+
+base { archivesName = 'harness-host' }
+
+tasks.named('jar') {
+  dependsOn configurations.runtimeClasspath
+  duplicatesStrategy = DuplicatesStrategy.EXCLUDE
+  from { configurations.runtimeClasspath.collect { it.isDirectory() ? it : zipTree(it) } }
+  manifest { attributes 'Main-Class': 'dev.harness.host.Host' }
+}
+
+sourceSets {
+  example {
+    compileClasspath += sourceSets.main.compileClasspath
+  }
+}
+
+tasks.register('exampleJar', Jar) {
+  archiveFileName = 'example-addon.jar'
+  from sourceSets.example.output
+}

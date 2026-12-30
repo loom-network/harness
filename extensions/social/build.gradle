@@ -1,0 +1,25 @@
+plugins {
+  id 'java'
+  id 'com.diffplug.spotless' version '8.1.0'
+}
+
+version = '1.0.0'
+repositories { mavenCentral() }
+dependencies {
+  compileOnly files('../../sdk/java/api/build/libs/harness-api-1.0.0.jar')
+  compileOnly 'com.google.code.gson:gson:2.11.0'
+}
+
+java { toolchain { languageVersion = JavaLanguageVersion.of(21) } }
+tasks.withType(JavaCompile).configureEach {
+  options.encoding = 'UTF-8'
+  options.release = 21
+}
+spotless {
+  java {
+    target 'src/**/*.java'
+    googleJavaFormat('1.28.0')
+    removeUnusedImports()
+    forbidWildcardImports()
+  }
+}

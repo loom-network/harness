@@ -1,0 +1,15 @@
+{
+  "help.sethome": "Save your current location as a home.",
+  "help.home": "Travel to a saved home.",
+  "help.delhome": "Delete a saved home.",
+  "help.setwarp": "Save a public warp.",
+  "help.warp": "Travel to a public warp.",
+  "help.delwarp": "Delete a public warp.",
+  "waypoint.name": "Use a short name with letters, digits, hyphens or underscores.",
+  "waypoint.unknown": "Unknown waypoint. Press Tab to see saved names.",
+  "waypoint.unavailable": "The waypoint server is unavailable.",
+  "waypoint.deleted": "Deleted <aqua><name></aqua>",
+  "waypoint.failed": "Travel failed. Check that the destination is safe and loaded.",
+  "waypoint.arrived": "Arrived at waypoint.",
+  "waypoint.saved": "Saved <aqua><name></aqua>"
+}

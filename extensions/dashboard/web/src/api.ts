@@ -1,0 +1,73 @@
+import { z } from "zod";
+import { action, device, snapshot, transfer, viewer, type Action } from "./contract";
+import * as ops from "./lib/operations";
+
+export class ApiError extends Error {
+  constructor(
+    readonly status: number,
+    message: string,
+    readonly field?: string,
+  ) {
+    super(message);
+  }
+}
+
+async function request<T>(path: string, schema: z.ZodType<T>, body?: unknown): Promise<T> {
+  const response = await fetch("/api/" + path, {
+    method: body === undefined ? "GET" : "POST",
+    credentials: "same-origin",
+    cache: "no-store",
+    headers: body === undefined ? {} : { "Content-Type": "application/json" },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+  if (!response.ok) {
+    const error = z
+      .object({ message: z.string(), field: z.string().optional() })
+      .safeParse(await response.json().catch(() => null));
+    throw new ApiError(
+      response.status,
+      error.data?.message || "Dashboard request failed.",
+      error.data?.field,
+    );
+  }
+  const result = schema.safeParse(await response.json());
+  if (!result.success) throw new Error("Harness returned an unexpected response.");
+  return result.data;
+}
+
+function segment(value: string) {
+  if (!value || value === "." || value === "..") throw new Error("Invalid dashboard path.");
+  return encodeURIComponent(value);
+}
+
+export const api = {
+  session: () => request("session", viewer.nullable()),
+  device: () => request("device", device, {}),
+  poll: (secret: string) => request("poll", viewer.nullable(), { secret }),
+  logout: async () => {
+    await request("logout", z.null(), {});
+  },
+  preview: () => request("preview", snapshot),
+  snapshot: () => request("snapshot", snapshot),
+  history: (id: string) => request("history/" + z.uuid().parse(id), z.array(transfer)),
+  action: async (value: Action) => {
+    await request("action", z.null(), action.parse(value));
+  },
+  players: () => request("players", z.array(ops.knownPlayer)),
+  inspect: (id: string) => request("inspect/" + z.uuid().parse(id), ops.inspection),
+  regions: (server: string) => request("regions/" + segment(server), ops.telemetry),
+  evacuate: (value: z.infer<typeof ops.evacuation>) =>
+    request("action", ops.queued, ops.evacuation.parse(value)),
+  addons: () => request("addons", z.array(ops.manifest)),
+  settings: (value: z.infer<typeof ops.edit>) =>
+    request("settings", ops.diff, ops.edit.parse(value)),
+  rollback: (value: z.infer<typeof ops.revision>) =>
+    request("rollback", z.null(), ops.revision.parse(value)),
+  pages: () => request("pages", z.array(ops.pageLink)),
+  page: ({ addon, id }: ops.PageLink) =>
+    request("pages/" + segment(addon) + "/" + segment(id), ops.page),
+  incidents: () => request("incidents", z.array(ops.incident)),
+  audit: () => request("audit", z.array(ops.audit)),
+  sessions: () => request("sessions", z.array(ops.session)),
+  revoke: (id: string) => request("revoke", z.null(), { id: z.uuid().parse(id) }),
+};

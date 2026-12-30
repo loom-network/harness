@@ -1,0 +1,61 @@
+# Harness Dashboard
+
+Install this project as `addons/dashboard`. The game entry is `src/index.ts`.
+Run `bun install --frozen-lockfile` and `bun run check` in `web`. The proxy
+hosts the Vite app and forwards same-origin API requests to the addon.
+
+```toml
+[web.apps.dashboard]
+port = 3100
+development = false
+network = true
+preview = true
+```
+
+Set `development = true` for HMR. In production, Harness builds the app and
+serves the static output. Use `reload` to switch modes.
+
+Open http://127.0.0.1:3100/ and run the displayed `/dashboard approve CODE`
+in Minecraft. Approve only a code from your own browser. Codes expire after
+five minutes. A code can be approved and redeemed once. The browser receives
+an HttpOnly, SameSite Strict cookie. The addon stores a digest of the session
+token in the configured Harness database for up to 12 hours. Signing out
+removes the session. Pending approvals expire when the addon reloads.
+
+Loom OPs can view and manage the network. The named permissions
+`harness.dashboard.view` and `harness.dashboard.manage` grant read-only and
+management access respectively. Named grants require a connected player.
+Offline OP sessions are checked against the last server's operator list.
+The proxy rechecks permissions on each protected request.
+
+The public `/status` page shows server health and aggregate counts. It omits
+player names, transfer history, addon statistics and management controls.
+Set `preview = false` to disable public data. All listeners bind to loopback.
+The addon samples every five seconds. Charts show the last 15 minutes of
+samples since the addon started. If Loom cannot verify permissions, protected
+requests return 503 and keep the session. The dashboard retries when Loom
+recovers. Removing a grant immediately blocks access on the next request.
+
+## Operations
+
+- Players lists online players and the 1,024 most recent profiles. The addon
+  saves the last 32 transfers and 32 permission denials per player. Denials
+  contain command literals and the missing permission, excluding arguments.
+- Regions reads live Loom snapshots. Each server reports up to 128 regions
+  and 4,096 chunks, prioritizing occupied areas. Worker time covers five seconds.
+- Drain blocks admission. Use batches of 1–16 players to move existing
+  sessions. A drained server with no players or reservations is ready to restart.
+- Addons shows registered commands, permissions, service dependencies and
+  editable settings. Preview validates without writing. Apply reloads the
+  network and restores the prior configuration if reload fails. Rollback
+  restores one prior revision. Environment-backed fields stay private.
+- Installed addons can contribute permission-checked tables. Social lists
+  parties, quests reports completion and economy records new transactions.
+- Incidents records failed transfers and addon timeouts. Three
+  consecutive samples below 18 TPS open an incident. It closes at 19 TPS.
+- The audit log records management operations and session revocations.
+  Incidents, audits and economy transactions expire after 30 days.
+
+The [web SDK](../../sdk/WEB.md) documents the bridge. Run
+`node tools/integration/dashboard.cjs` against the isolated Loom fixture to
+exercise pairing, permissions, restart persistence and logout.

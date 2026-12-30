@@ -1,0 +1,16 @@
+{
+  "help.status": "Check your queue position.",
+  "help.join": "Queue for a server, group or mode.",
+  "help.leave": "Leave your current queue.",
+  "help.ready": "Accept your ready check.",
+  "queue.empty": "You are not in a queue.",
+  "queue.status": "<aqua><target></aqua> <dark_gray>·</dark_gray> <gray>Queue position</gray> <gold>#<position></gold>",
+  "queue.eta": "<aqua><target></aqua> <dark_gray>·</dark_gray> <gold>#<position></gold> <dark_gray>·</dark_gray> <gray>about <seconds> seconds</gray>",
+  "queue.same": "Choose a different destination.",
+  "queue.no_check": "There is no active ready check.",
+  "queue.ready": "Ready for <aqua><server></aqua>.",
+  "queue.left": "Left the queue.",
+  "queue.expired": "Ready check expired. Use <aqua>/queue join</aqua> to try again.",
+  "queue.join": "<gray>Ready for</gray> <aqua><server></aqua><gray>?</gray> <click:run_command:'/queue ready'><hover:show_text:'<gray>Join now</gray>'><green><bold>[Join]</bold></green></hover></click> <click:run_command:'/queue leave'><red>[Leave]</red></click>",
+  "queue.retry": "Destination unavailable. Your queue position was retained."
+}

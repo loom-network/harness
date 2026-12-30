@@ -1,0 +1,10 @@
+{
+  "help.quests": "See which servers you have visited.",
+  "help.explorers": "See the top explorers online.",
+  "quest.title": "<gold>Explorer</gold>",
+  "quest.done": "<gray>Visited every server</gray>",
+  "quest.progress": "<gold>Explorer</gold> <gray><count></gray>",
+  "quest.visited": "<green>Visited</green>",
+  "quest.todo": "<gray>Visit this server</gray>",
+  "quest.line": "<dark_gray><rank>.</dark_gray> <aqua><player></aqua> <dark_gray>·</dark_gray> <gold><count></gold>"
+}

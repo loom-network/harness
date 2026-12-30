@@ -1,0 +1,10 @@
+{
+  "help.all": "Send an announcement to everyone.",
+  "help.server": "Announce to one server.",
+  "help.group": "Announce to a group of servers.",
+  "group.unknown": "Unknown server group.",
+  "message.invalid": "Enter a message up to 512 characters long.",
+  "message.body": "<gold><bold>Network</bold></gold> <dark_gray>›</dark_gray> <white><message></white>",
+  "group.tooltip": "<gold><servers></gold>",
+  "message.queued": "Queued for <aqua><count></aqua> players."
+}

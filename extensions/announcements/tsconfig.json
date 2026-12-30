@@ -1,0 +1,4 @@
+{
+  "extends": "../network-selector/tsconfig.json",
+  "include": ["index.ts", "../../sdk/js/*.d.ts"]
+}

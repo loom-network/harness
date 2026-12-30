@@ -1,0 +1,218 @@
+export function network() {
+  const now = Date.now();
+  const manager = {
+    id: "ffb60cad-8bb1-4957-9a6d-5b3ca51cccf2",
+    manage: true,
+    name: "Oracle",
+    expiresAt: now + 86400000,
+  };
+  const base = {
+    time: now,
+    revision: 17,
+    lobby: "hub",
+    draining: false,
+    servers: [],
+    players: [],
+    addons: [],
+    history: [],
+  };
+  const routes = {
+    session: () => manager,
+    preview: () => base,
+    snapshot: () => base,
+    device: () => ({ code: "TEST-CODE", expiresAt: now + 300000, secret: "T".repeat(64) }),
+    poll: () => null,
+  };
+
+  const server = {
+    id: "hub",
+    ready: true,
+    draining: false,
+    players: 5,
+    capacity: 150,
+    reserved: 0,
+    tps: 20,
+    mspt: 9,
+    p95: 15,
+    workers: 8,
+    queue: 0,
+    overloaded: 0,
+  };
+  const samplePlayer = {
+    ...manager,
+    server: "hub",
+    region: 1,
+    queue: 0,
+    lastSeen: now,
+    online: true,
+  };
+  const offline = {
+    ...samplePlayer,
+    online: false,
+    id: "eb33f224-9652-4439-9941-271273bb9554",
+    name: "Northstar",
+    server: "prisons",
+    lastSeen: now - 524000,
+  };
+  const addon = { name: "social", calls: 5421, failed: 0, avgUs: 73, maxUs: 12000 };
+  const manifest = {
+    name: "social",
+    commands: ["party", "social message"],
+    permissions: ["social.invite", "social.admin"],
+    requires: [],
+    provides: ["friends"],
+    dependencies: ["economy"],
+    settings: { maxPlayers: 4, inviteOnly: true, motd: "Hello", channels: ["general"] },
+    editable: ["maxPlayers", "inviteOnly", "motd", "channels"],
+    revision: 5,
+    rollbackAvailable: false,
+  };
+  const incident = {
+    id: "observed",
+    time: now,
+    kind: "tps",
+    server: "hub",
+    player: "Oracle",
+    detail: "TPS fell below 18 for 15 seconds.",
+    resolvedAt: null,
+    events: [
+      { time: now, detail: "TPS fell to 12.3 on hub." },
+      { time: now + 12000, detail: "Players moved to prisons." },
+    ],
+  };
+  base.servers = [server, { ...server, id: "prisons", players: 2, mspt: 18, p95: 28 }];
+  base.players = [samplePlayer];
+  base.addons = [addon, { ...addon, name: "economy", failed: 1 }, { ...addon, name: "quests" }];
+  const sessions = [
+    {
+      id: "02913092-ebbb-4dd8-b156-72395acfc19f",
+      name: "Oracle",
+      createdAt: now - 52000,
+      expiresAt: now + 300000,
+      current: true,
+    },
+    {
+      id: "02913092-ebbb-4dd8-b156-72395acfc180",
+      name: "Farrow",
+      createdAt: now - 252000,
+      expiresAt: now + 300000,
+      current: false,
+    },
+  ];
+  const regions = Array.from({ length: 8 }, (_, i) => ({
+    id: "R-" + (i + 1),
+    dimension: "minecraft:overworld",
+    mspt: [4.5, 9, 27, 2.2, 7, 34, 57, 14][i],
+    workerMs: i * 1.6,
+    workers: 8,
+    entities: 90,
+    players: [1, 0, 2, 0, 1, 0, 1, 0][i],
+    chunkCount: 30,
+    chunks: Array.from({ length: 24 }, (_, j) => ({
+      x: (i % 4) * 6 + (j % 6) - 12,
+      z: Math.floor(i / 4) * 4 + Math.floor(j / 6) - 4,
+      entities: 20 - (j % 12),
+      players: j % 2,
+      types: { "minecraft:sheep": 10, "minecraft:creeper": 2 },
+    })),
+  }));
+  routes.players = () => [samplePlayer, offline];
+  routes["inspect/" + offline.id] = () => ({
+    operator: false,
+    permissions: ["social.invite", "economy.home"],
+    online: false,
+    server: offline.server,
+    transfers: [
+      {
+        time: now - 65222,
+        kind: "transfer",
+        source: "hub",
+        destination: "prisons",
+        success: true,
+        elapsedMs: 18,
+      },
+    ],
+    denials: [
+      {
+        time: now - 61000,
+        command: "kick",
+        reason: "Missing permission.",
+        permission: "network.kick",
+        server: "prisons",
+      },
+    ],
+  });
+  routes["regions/hub"] = () => ({ server: "hub", time: now, regions });
+  routes["regions/prisons"] = () => ({ server: "prisons", time: now, regions: [] });
+  routes.action = (body) => {
+    if (body.type === "drain") server.draining = true;
+    if (body.type === "reopen") server.draining = false;
+    if (body.type === "evacuate") {
+      server.players -= body.limit;
+      return { queued: body.limit, remaining: server.players };
+    }
+    return null;
+  };
+  routes.addons = () => [manifest];
+  routes.pages = () => [
+    { addon: "social", id: "parties", title: "Parties" },
+    { addon: "quests", id: "completion", title: "Completion" },
+  ];
+  routes["pages/social/parties"] = () => ({
+    title: "Social parties",
+    columns: ["Party", "Leader", "Players", "Invite only"],
+    rows: [
+      ["First", "Northstar", 3, true],
+      ["Blades", "Farrow", 2, false],
+    ],
+  });
+  routes.settings = (body) => {
+    if (body.changes.maxPlayers > 10)
+      return { status: 422, message: "Must be at most 10.", field: "maxPlayers" };
+    const before = { ...manifest.settings },
+      after = { ...before, ...body.changes };
+    if (body.apply) {
+      manifest.settings = after;
+      manifest.revision++;
+      manifest.rollbackAvailable = true;
+    }
+    return { before, after, revision: manifest.revision };
+  };
+  routes.rollback = () => {
+    manifest.settings.maxPlayers = 4;
+    manifest.revision++;
+    manifest.rollbackAvailable = false;
+    return null;
+  };
+  routes.incidents = () => [
+    incident,
+    {
+      ...incident,
+      id: "history",
+      kind: "transfer",
+      server: "prisons",
+      player: "Northstar",
+      resolvedAt: now + 10000,
+    },
+  ];
+  routes.sessions = () => sessions;
+  routes.revoke = (body) => {
+    sessions.splice(
+      sessions.findIndex((s) => s.id === body.id),
+      1,
+    );
+    return null;
+  };
+  routes.audit = () => [
+    {
+      time: now,
+      actor: "Oracle",
+      permission: "dashboard.manage",
+      action: "Drain server",
+      target: "hub",
+      success: true,
+    },
+  ];
+
+  return { base, manager, routes, manifest, sessions };
+}

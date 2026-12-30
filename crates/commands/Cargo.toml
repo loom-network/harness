@@ -1,0 +1,15 @@
+[package]
+name = "harness-commands"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+anyhow = "1"
+harness-ui = { path = "../ui" }
+harness-protocol = {path = "../protocol"}
+serde = { version = "1", features = ["derive"] }
+uuid = { version = "1", features = ["serde"] }
+
+[lints.rust]
+unsafe_code = "forbid"
