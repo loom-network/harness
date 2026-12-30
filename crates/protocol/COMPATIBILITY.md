@@ -38,9 +38,11 @@ Protocol 777 updates entity motion, world lighting masks, advancement displays,
 and enchantment registries. Vanilla 26.3 rendered two Loom worlds, completed
 `/server survival`, and delivered one native dialog submit and one cancel.
 Protocols 778 and 779 add the new login options, command argument updates,
-block behavior registries, and block-resolution biomes. A reference test
-compares the login keys and encryption setup against a vanilla 26.4.1 session
-vector. Live online authentication still needs an end-to-end check.
+block behavior registries, and block-resolution biomes. Vanilla 26.4.1
+rendered both Loom worlds, completed `/server survival`, and delivered one
+native dialog submit and one cancel. A reference test compares the login keys
+and encryption setup against a vanilla 26.4.1 session vector. Live online
+authentication still needs an end-to-end check.
 
 Run `node tools/integration/protocol-bridge.cjs` with a local Harness build
 and the Loom stress dependencies installed. It exercises these client
