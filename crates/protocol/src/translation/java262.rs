@@ -1,4 +1,4 @@
-use super::{Phase, nbt};
+use super::{Phase, java261, nbt};
 use crate::packet::{Fields, string, varint};
 use anyhow::{Context, Result};
 use uuid::Uuid;
@@ -6,6 +6,14 @@ use uuid::Uuid;
 const LOGIN_FINISHED: usize = 2;
 const PLAY_LOGIN: usize = 0x31;
 const PLAY_TEAM: usize = 0x6d;
+
+pub(super) fn metadata_indices(legacy_type: usize) -> &'static [i8] {
+    match legacy_type {
+        // Magma cubes and slimes gained two age fields before their size.
+        67 | 93 => &[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 18],
+        _ => java261::metadata_indices::indices(legacy_type),
+    }
+}
 
 pub(super) fn publish(phase: Phase, mut frame: Vec<u8>, encrypted: bool) -> Result<Vec<u8>> {
     let mut fields = Fields::new(&frame);

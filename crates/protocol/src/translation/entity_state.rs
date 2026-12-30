@@ -1,4 +1,6 @@
-use super::{Flow, Registry, Target, java261, java1219, java12111, metadata, metadata_indices};
+use super::{
+    Flow, Registry, Target, java261, java262, java1219, java12111, metadata, metadata_indices,
+};
 use crate::packet::{Fields, varint};
 use anyhow::{Context, Result, ensure};
 use std::collections::HashMap;
@@ -50,7 +52,8 @@ impl Entities {
                 let indices = self.types.get(&id).map_or(&[][..], |&kind| match target {
                     Target::Java1219 => java1219::metadata_indices::indices(kind),
                     Target::Java12111 => java12111::metadata_indices::indices(kind),
-                    Target::Java261 | Target::Java262 => java261::metadata_indices::indices(kind),
+                    Target::Java261 => java261::metadata_indices::indices(kind),
+                    target if target >= Target::Java262 => java262::metadata_indices(kind),
                     _ => metadata_indices::indices(kind),
                 });
                 metadata::values(&mut fields, indices, &mut output, target)?;
@@ -139,4 +142,22 @@ fn teleport(fields: &mut Fields<'_>) -> Result<Vec<u8>> {
     output.push(fields.byte()?);
     fields.finish()?;
     Ok(output)
+}
+
+#[test]
+fn keeps_cube_size_after_the_new_age_fields() -> Result<()> {
+    let mut entities = Entities::default();
+    let packet = &[0x58, 1, 16, 1, 2, 255];
+    for kind in [67, 93] {
+        entities.types.insert(1, kind);
+        assert_eq!(
+            entities.clientbound(packet, Target::Java261)?.as_deref(),
+            Some(&[0x5c, 1, 16, 1, 2, 255][..])
+        );
+        assert_eq!(
+            entities.clientbound(packet, Target::Java262)?.as_deref(),
+            Some(&[0x5c, 1, 18, 1, 2, 255][..])
+        );
+    }
+    Ok(())
 }
