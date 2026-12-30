@@ -55,8 +55,15 @@ protocols against two Loom backends, including world entry, command tree
 delivery, switching, native dialog submission and cancellation, virtual menu
 clicks, and the 1.21.1 form menu. A vanilla 1.21.6 client also rendered both
 worlds, completed `/server`, delivered one submit and one cancel callback,
-and clicked a Harness menu button. Backend inventory clicks and signed chat
-still need compatibility work before the bridge can become a default.
+and clicked a Harness menu button.
+
+Run `node tools/integration/protocol-inventory.cjs` to test backend inventory
+and chat. Clients from 1.21.1, 1.21.3–1.21.6, 1.21.11, and 26.1.2 moved a
+stack, crafted a recipe, kept both stacks through a switch, and exchanged
+unsigned chat in each Loom world. Translated clicks request a full inventory
+snapshot after Loom resolves the action. Chat packet tests cover preservation
+of signed fields through 26.4.1. Live signed-chat qualification and creative
+inventory qualification remain open.
 
 For manual vanilla checks, run `node tools/integration/protocol-vanilla.cjs 777 778 779`
 and connect to `127.0.0.1:25630`. The fixture creates two disposable Loom worlds

@@ -1,9 +1,11 @@
 //! Packet translation for newer Java clients on 1.21.1 backends.
 
 mod banner_tags;
+mod chat;
 mod chunk_sections;
 mod commands;
 mod configuration;
+mod container_click;
 mod entity;
 mod entity_state;
 mod inventory;

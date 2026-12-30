@@ -47,7 +47,8 @@ pub(super) fn publish(phase: Phase, frame: Vec<u8>) -> Result<Vec<u8>> {
 pub(super) fn read(phase: Phase, frame: Vec<u8>) -> Result<Vec<u8>> {
     let (packet, payload) = TABLES.identify(phase, Flow::Serverbound, &frame)?;
     match (packet.encoding, packet.name) {
-        (Encoding::Same(id), _) | (Encoding::Rewrite(id), "window_click") => {
+        (Encoding::Same(id), _)
+        | (Encoding::Rewrite(id), "window_click" | "chat_command_signed") => {
             Ok(with_id(id, payload))
         }
         (Encoding::Rewrite(id), "enchant_item") => {

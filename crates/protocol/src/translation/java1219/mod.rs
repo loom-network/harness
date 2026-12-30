@@ -6,8 +6,8 @@ mod play;
 pub(super) mod typed_item;
 
 use super::{
-    Encoding, Flow, Packet, Phase, Target, banner_tags::BannerTags, java261, java262, java263,
-    java264, java12111, packet_table::Tables, world,
+    Encoding, Flow, Packet, Phase, Target, banner_tags::BannerTags, chat::ChatIndex, java261,
+    java262, java263, java264, java12111, packet_table::Tables, world,
 };
 use crate::packet::{Fields, string, varint};
 use anyhow::{Context, Result, bail};
@@ -24,6 +24,7 @@ pub struct ClientboundState {
     dimension: Option<String>,
     encrypted: bool,
     banner_tags: BannerTags,
+    chat_index: ChatIndex,
 }
 
 impl ClientboundState {
@@ -37,10 +38,29 @@ impl ClientboundState {
     pub fn reset_world(&mut self) {
         self.dimension = None;
         self.banner_tags = BannerTags::default();
+        self.chat_index = ChatIndex::default();
     }
 
     /// Publishes a translated packet using the selected client's wire layout.
     pub fn publish<'a>(
+        &mut self,
+        target: Target,
+        phase: Phase,
+        frame: &'a [u8],
+    ) -> Result<Cow<'a, [u8]>> {
+        if target >= Target::Java1215
+            && matches!(phase, Phase::Play)
+            && frame.first() == Some(&0x3a)
+        {
+            let indexed = self.chat_index.add_to(frame)?;
+            return Ok(Cow::Owned(
+                self.publish_wire(target, phase, &indexed)?.into_owned(),
+            ));
+        }
+        self.publish_wire(target, phase, frame)
+    }
+
+    fn publish_wire<'a>(
         &mut self,
         target: Target,
         phase: Phase,

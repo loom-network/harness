@@ -71,7 +71,12 @@ pub(super) fn read(phase: Phase, frame: Vec<u8>, sneaking: bool) -> Result<Optio
         (Encoding::Same(id), _)
         | (
             Encoding::Rewrite(id),
-            "window_click" | "client_command" | "block_place" | "use_item" | "arm_animation",
+            "window_click"
+            | "client_command"
+            | "block_place"
+            | "use_item"
+            | "arm_animation"
+            | "chat_command_signed",
         ) => with_id(id, payload),
         _ => bail!("Missing protocol 774 conversion for {}", packet.name),
     };

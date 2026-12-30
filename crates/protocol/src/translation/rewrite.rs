@@ -1,7 +1,7 @@
 use super::presentation;
 use super::{
-    Flow, Phase, Registry, Target, chunk_sections, commands, entity, inventory, particles,
-    registry_packets, tags, world,
+    Flow, Phase, Registry, Target, chat, chunk_sections, commands, container_click, entity,
+    inventory, particles, registry_packets, tags, world,
 };
 use crate::packet::{Fields, varint};
 use anyhow::{Context, Result, bail, ensure};
@@ -88,6 +88,9 @@ pub(super) fn body<'a>(
         (Phase::Play, Flow::Serverbound, "position_look") => movement(payload, 33),
         (Phase::Play, Flow::Serverbound, "look") => movement(payload, 9),
         (Phase::Play, Flow::Serverbound, "flying") => movement(payload, 1),
+        (Phase::Play, Flow::Serverbound, "chat_message" | "chat_command_signed") => {
+            chat::serverbound(payload, target, name == "chat_command_signed").map(Cow::Borrowed)
+        }
         (Phase::Play, Flow::Serverbound, "vehicle_move") => {
             ensure!(
                 payload.len() == 33 && payload[32] <= 1,
@@ -153,7 +156,8 @@ pub(super) fn body<'a>(
         (Phase::Play, Flow::Clientbound, "advancements") => {
             presentation::advancements(payload, target).map(Cow::Owned)
         }
-        (Phase::Play, Flow::Clientbound, "teams" | "player_chat") if target < Target::Java1215 => {
+        (Phase::Play, Flow::Clientbound, "player_chat") => Ok(Cow::Borrowed(payload)),
+        (Phase::Play, Flow::Clientbound, "teams") if target < Target::Java1215 => {
             Ok(Cow::Borrowed(payload))
         }
         (Phase::Play, Flow::Clientbound, "teams") => presentation::team(payload).map(Cow::Owned),
@@ -179,6 +183,9 @@ pub(super) fn body<'a>(
             let window = u8::try_from(fields.int()?)?;
             fields.finish()?;
             Ok(Cow::Owned(vec![window]))
+        }
+        (Phase::Play, Flow::Serverbound, "window_click") => {
+            container_click::rewrite(payload, target).map(Cow::Owned)
         }
         (Phase::Play, Flow::Serverbound, "enchant_item") => {
             let mut fields = Fields::new(payload);
