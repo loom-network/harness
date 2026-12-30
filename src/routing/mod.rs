@@ -1,6 +1,7 @@
 pub(crate) mod audience;
 pub(crate) mod backend;
 pub(crate) mod control;
+pub(crate) mod instances;
 pub(crate) mod maintenance;
 mod packs;
 pub(crate) mod permissions;

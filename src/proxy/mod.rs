@@ -163,6 +163,7 @@ impl Proxy {
                 trace.finish(false, &error.to_string());
                 eprintln!("Login rejected [{}]: {error:#}", trace_id);
                 let reason = match error.to_string().as_str() {
+                    _ if error.is::<crate::routing::instances::Warming>() => "login.warming",
                     "No eligible server available" => "login.unavailable",
                     "Duplicate session" => "login.duplicate",
                     _ => "login.failed",

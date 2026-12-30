@@ -1,4 +1,8 @@
 mod endpoints;
+mod managed;
+
+pub use managed::ManagedServer;
+
 use anyhow::{Context, Result, ensure};
 use serde::Deserialize;
 use std::collections::{BTreeMap, HashSet};
@@ -58,6 +62,7 @@ pub struct Server {
     pub reconnect_only: bool,
     #[serde(default)]
     pub placement: bool,
+    pub on_demand: Option<ManagedServer>,
 }
 
 fn name(value: &str) -> bool {
@@ -88,6 +93,14 @@ impl Config {
             .unwrap_or_else(|| std::path::Path::new("."))
             .join("lang");
         config.lang = harness_ui::lang::Catalog::core(Some(&directory))?;
+        let base = std::path::absolute(&config.store.base)?;
+        for settings in config
+            .servers
+            .values_mut()
+            .filter_map(|server| server.on_demand.as_mut())
+        {
+            settings.resolve(&base);
+        }
         config.validate()?;
         Ok(config)
     }
@@ -148,6 +161,11 @@ impl Config {
         }
         for (id, server) in &self.servers {
             ensure!(name(id), "Invalid server name");
+            if let Some(settings) = &server.on_demand {
+                settings
+                    .validate()
+                    .with_context(|| format!("Invalid on-demand configuration for {id}"))?;
+            }
             for address in [server.address, server.control] {
                 ensure!(
                     address.ip().to_string() == "127.0.0.1"

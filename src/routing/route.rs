@@ -19,6 +19,21 @@ fn preferred_spawn(health: &Health) -> Option<SpawnPoint> {
 }
 
 impl Network {
+    pub(super) fn direct_targets<'a>(&'a self, target: &'a str) -> &'a [String] {
+        if let Some(members) = self
+            .config
+            .ordered_routes
+            .get(target)
+            .or_else(|| self.config.groups.get(target))
+        {
+            return members;
+        }
+        self.config
+            .servers
+            .get_key_value(target)
+            .map_or(&[], |(id, _)| std::slice::from_ref(id))
+    }
+
     pub fn route(&self, host: &str) -> &str {
         self.config
             .hosts
@@ -85,12 +100,7 @@ impl Network {
                 .filter_map(|id| self.candidate(id, player, current))
                 .collect();
         }
-        let mut queue = self
-            .config
-            .groups
-            .get(target)
-            .cloned()
-            .unwrap_or_else(|| vec![target.into()]);
+        let mut queue = self.direct_targets(target).to_vec();
         let mut result = Vec::new();
         let mut seen = HashSet::new();
         while !queue.is_empty() {

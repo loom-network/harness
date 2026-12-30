@@ -50,6 +50,20 @@ Connect to the proxy on port 25565. For local testing only, offline_fixture = tr
 - A server may require registered client channels. A client with a missing channel receives a reason. Mark a server reconnect_only when its mods require fresh login negotiation. Harness forwards configuration and play payloads, clears the previous server's resource packs on switching and forwards pack responses.
 - Optional spawn placement uses the current Loom region for each configured overworld position. Set placement = true for that server and add entries such as spawn.east=4,-60,4,1 in its harness.properties. The values are block coordinates and capacity. Use a loaded, safe location. Loom checks the floor, headroom, border, region and capacity at admission. A spawn slot stays occupied until the player leaves that backend.
 
+### On-demand Loom startup
+
+Give each instance its own prepared Loom directory, world, ports and control credentials. Add `on_demand` to its server entry and leave the instance stopped. Harness starts one eligible instance when a player requests a cold route or the route runs out of ready capacity. A route can still use its configured fallbacks during startup. The instance becomes eligible as soon as Loom reports readiness through its authenticated control endpoint. An in-game switch keeps the player on their current server while the destination starts.
+
+```toml
+[servers.survival.on_demand]
+executable = "java"
+arguments = ["-Xmx4G", "-jar", "loom-1.21.1.jar", "nogui"]
+directory = "servers/survival"
+startup_seconds = 90
+```
+
+Paths in the launcher settings are relative to `harness.toml`, and the arguments run in the instance directory. A bare executable name uses `PATH`. Launch definitions for running managed instances require a Harness restart to change. The launcher passes arguments directly and keeps Loom's output visible in the Harness terminal.
+
 ## Maintenance and recovery
 
 ```powershell

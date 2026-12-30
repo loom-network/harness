@@ -140,6 +140,18 @@ impl Runtime {
         let next = tokio::task::spawn_blocking(move || source.next(config)).await??;
         next.extensions.prepare_storage().await?;
         for id in previous.config.servers.keys() {
+            let managed = previous.config.servers[id].on_demand.as_ref();
+            let next_managed = next
+                .config
+                .servers
+                .get(id)
+                .and_then(|server| server.on_demand.as_ref());
+            if managed.is_some() {
+                ensure!(
+                    managed == next_managed && previous.same_backend(&next, id),
+                    "Restart Harness to change the managed instance {id}"
+                );
+            }
             if !previous.same_backend(&next, id) {
                 ensure!(
                     previous
@@ -170,6 +182,9 @@ async fn monitor(mut receiver: watch::Receiver<Network>) {
                 interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
                 loop {
                     interval.tick().await;
+                    if network.config.servers[&id].on_demand.is_some() {
+                        network.instances.reap(&id);
+                    }
                     if let Ok(health) = network.health(&id).await {
                         network.record(health);
                     }

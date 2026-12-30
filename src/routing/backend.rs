@@ -101,6 +101,11 @@ impl Network {
         {
             self.record(health);
         }
+        let warming = self.can_wake(target, player.profile.player, current)
+            && self
+                .candidates(target, player.profile.player, current, false)
+                .is_empty()
+            && self.wake(target, player, current, trace).await;
         let mut candidates = std::collections::VecDeque::from(self.candidates(
             target,
             player.profile.player,
@@ -108,6 +113,9 @@ impl Network {
             fallback,
         ));
         let mut retried = HashSet::new();
+        if candidates.is_empty() && warming {
+            return Err(super::instances::Warming.into());
+        }
         let mut reason = "No eligible server available".to_string();
         while let Some(candidate) = candidates.pop_front() {
             let id = candidate.id.clone();

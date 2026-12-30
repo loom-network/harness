@@ -78,7 +78,10 @@ impl Session {
             Err(error) => {
                 trace.finish(false, &error.to_string());
                 self.transfer_failed(target, &error.to_string()).await?;
-                if fallback {
+                if error.is::<crate::routing::instances::Warming>() {
+                    self.notify(Tone::Progress, "travel.warming", &[("server", target)])
+                        .await
+                } else if fallback {
                     self.notify(Tone::Progress, "travel.maintenance", &[]).await
                 } else {
                     self.notify(

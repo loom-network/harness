@@ -97,6 +97,7 @@ pub struct Network {
     pub telemetry: crate::operations::telemetry::Telemetry,
     pub(crate) http: reqwest::Client,
     pub(super) local_packs: Arc<super::packs::LocalPacks>,
+    pub(super) instances: super::instances::Instances,
     samples: Arc<RwLock<HashMap<String, Sample>>>,
     pub evacuations: Arc<tokio::sync::Semaphore>,
     pub(super) journal: Option<super::recovery::Journal>,
@@ -125,6 +126,7 @@ impl Network {
             journal: None,
             http,
             local_packs: Default::default(),
+            instances: Default::default(),
             samples: Default::default(),
             evacuations: Arc::new(tokio::sync::Semaphore::new(4)),
         })
