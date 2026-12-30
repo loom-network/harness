@@ -5,6 +5,12 @@ use crate::protocol::client::ClientProtocol;
 use anyhow::{Context, Result, ensure};
 use harness_extension_api::Event;
 
+pub(super) fn rejection(network: &Network, key: &str, trace: uuid::Uuid) -> Vec<u8> {
+    let lang = &network.config.lang;
+    let reference = lang.raw(None, "login.reference", &[("trace", &trace.to_string())]);
+    super::text(0, &format!("{}\n{reference}", lang.plain(key)))
+}
+
 impl Proxy {
     pub(super) async fn login(
         &self,

@@ -132,6 +132,8 @@ Type `help` at the `harness>` prompt. Use `reload` to validate and apply config 
 
 Set `admin_listen = "127.0.0.1:25590"` at the top of the config and supply a random 32–128 character `HARNESS_ADMIN_TOKEN` to the proxy and CLI. The loopback API accepts a bearer token. GET `/metrics` returns Prometheus text. GET `/history/<uuid>` returns the latest 32 login and transfer records with stage timings. POST `/reload` validates a complete new revision before publication. In-flight switches retain their starting revision. Drain an endpoint before changing its address or credentials.
 
+Players receive a routing reference after a rejected login or switch. Run `trace <UUID>` in the proxy console, use `harness.exe harness.toml trace <UUID>`, or request `GET /traces/<uuid>` on that proxy's admin listener. The trace shows the requested routes, candidate exclusions, admission attempts and stage timings. Each proxy keeps its most recent 2,048 traces in memory.
+
 ```powershell
 ./target/release/harness.exe harness.toml metrics
 ./target/release/harness.exe harness.toml history PLAYER_UUID

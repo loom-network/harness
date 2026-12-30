@@ -61,6 +61,32 @@ impl Network {
 }
 
 impl Session {
+    fn trace_rejected_route(&self, root: &str, argument: &str, reason: &str) -> Option<Uuid> {
+        let target = match root {
+            "server" => argument,
+            "hub" => self.network.config.lobby.as_str(),
+            "mode" => self
+                .network
+                .config
+                .modes
+                .get(argument)
+                .map_or(argument, String::as_str),
+            _ => return None,
+        };
+        let mut trace = self.trace("switch");
+        let reference = trace.id();
+        trace.route(target);
+        self.network.route_candidates(
+            target,
+            self.player.profile.player,
+            Some(&self.backend.id),
+            false,
+            Some(&mut trace),
+        );
+        trace.finish(false, reason);
+        Some(reference)
+    }
+
     pub(super) async fn command_context(&self, line: &str) -> Context {
         let mut context = self.network.context(self.player.profile.player);
         let name = line
@@ -98,15 +124,12 @@ impl Session {
         let invocation = match self.network.commands.parse(command, &context) {
             Ok(value) => value,
             Err(error) => {
-                if matches!(
-                    command.split_whitespace().next(),
-                    Some("server" | "mode" | "hub")
-                ) {
-                    let mut trace = self.trace("switch");
-                    trace.route(command.split_whitespace().nth(1).unwrap_or_default());
-                    trace.finish(false, error.message);
-                }
                 let root = command.split_whitespace().next().unwrap_or_default();
+                let reference = self.trace_rejected_route(
+                    root,
+                    words.clone().next().unwrap_or_default(),
+                    error.message,
+                );
                 if error.message == "Permission denied"
                     && let Some(denial) = self.network.telemetry.denied(
                         self.player.profile.player,
@@ -139,6 +162,9 @@ impl Session {
                     _ => self.lang("command.invalid", &[("command", root)]),
                 };
                 self.feedback(Tone::Error, reason).await?;
+                if let Some(reference) = reference {
+                    self.routing_reference(reference).await?;
+                }
                 return Ok(Some(0));
             }
         };

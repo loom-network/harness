@@ -63,7 +63,7 @@ async fn main() -> Result<()> {
         }
         if matches!(
             action.as_str(),
-            "reload" | "history" | "metrics" | "proxy-drain" | "proxy-reopen"
+            "reload" | "history" | "trace" | "metrics" | "proxy-drain" | "proxy-reopen"
         ) {
             return operations::admin::cli(&path, &action, args.next()).await;
         }

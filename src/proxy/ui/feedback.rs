@@ -10,6 +10,15 @@ pub(super) struct Feedback {
 }
 
 impl Session {
+    pub(in crate::proxy) async fn routing_reference(&mut self, trace: uuid::Uuid) -> Result<()> {
+        self.notify(
+            Tone::Info,
+            "travel.reference",
+            &[("trace", &trace.to_string())],
+        )
+        .await
+    }
+
     pub(in crate::proxy) fn lang(&self, key: &str, values: &[(&str, &str)]) -> Text {
         self.network
             .config

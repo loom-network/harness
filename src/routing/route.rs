@@ -1,3 +1,5 @@
+use crate::operations::telemetry::Trace;
+use crate::operations::telemetry::routing::{Consideration, Eligibility};
 use crate::routing::control::{Health, Network, SpawnPoint};
 use std::collections::HashSet;
 use uuid::Uuid;
@@ -47,33 +49,68 @@ impl Network {
             .unwrap_or(&self.config.lobby)
     }
 
-    fn candidate(&self, id: &str, player: Uuid, current: Option<&str>) -> Option<Candidate> {
-        if current == Some(id)
-            || self.config.servers[id]
-                .permission
-                .as_ref()
-                .is_some_and(|grant| !self.can_join(player, id, grant))
-        {
-            return None;
+    fn candidate(
+        &self,
+        id: &str,
+        player: Uuid,
+        current: Option<&str>,
+    ) -> Result<Candidate, Eligibility> {
+        if current == Some(id) {
+            return Err(Eligibility::CurrentServer);
         }
-        let (health, pressure) = self.sample(id)?;
+        if self.config.servers[id]
+            .permission
+            .as_ref()
+            .is_some_and(|grant| !self.can_join(player, id, grant))
+        {
+            return Err(Eligibility::PermissionDenied);
+        }
+        let (health, pressure) = self.sample(id).ok_or(Eligibility::NoFreshHealth)?;
         let used = health.players + health.reserved;
-        if !health.ready || health.draining || used >= health.capacity {
-            return None;
+        if health.draining {
+            return Err(Eligibility::Draining);
+        }
+        if !health.ready {
+            return Err(Eligibility::Warming);
+        }
+        if used >= health.capacity {
+            return Err(Eligibility::Full);
         }
         let server = &self.config.servers[id];
         let spawn = if server.placement {
-            Some(preferred_spawn(&health)?)
+            Some(preferred_spawn(&health).ok_or(Eligibility::NoSpawn)?)
         } else {
             None
         };
         let score = pressure + 20.0 * f64::from(used) / f64::from(health.capacity);
-        Some(Candidate {
+        Ok(Candidate {
             id: id.into(),
             health,
             spawn,
             score,
         })
+    }
+
+    fn considered_candidate(
+        &self,
+        id: &str,
+        player: Uuid,
+        current: Option<&str>,
+        tier: usize,
+        trace: &mut Option<&mut Trace>,
+    ) -> Option<Candidate> {
+        let result = self.candidate(id, player, current);
+        if let Some(trace) = trace.as_deref_mut() {
+            trace.considered(Consideration {
+                server: id.into(),
+                tier,
+                eligibility: result
+                    .as_ref()
+                    .map_or_else(|reason| *reason, |_| Eligibility::Eligible),
+                score: result.as_ref().ok().map(|candidate| candidate.score),
+            });
+        }
+        result.ok()
     }
 
     pub fn refresh_spawn(
@@ -83,7 +120,7 @@ impl Network {
         current: Option<&str>,
     ) -> Option<Candidate> {
         let old = previous.spawn.as_ref()?;
-        let mut next = self.candidate(&previous.id, player, current)?;
+        let mut next = self.candidate(&previous.id, player, current).ok()?;
         next.health
             .spawns
             .retain(|point| point.name != old.name || point.region != old.region);
@@ -98,15 +135,40 @@ impl Network {
         current: Option<&str>,
         fallback: bool,
     ) -> Vec<Candidate> {
+        self.route_candidates(target, player, current, fallback, None)
+    }
+
+    pub(crate) fn route_candidates(
+        &self,
+        target: &str,
+        player: Uuid,
+        current: Option<&str>,
+        fallback: bool,
+        mut trace: Option<&mut Trace>,
+    ) -> Vec<Candidate> {
         if let Some(list) = self.config.ordered_routes.get(target) {
             return list
                 .iter()
-                .filter_map(|id| self.candidate(id, player, current))
+                .enumerate()
+                .filter_map(|(tier, id)| {
+                    self.considered_candidate(id, player, current, tier, &mut trace)
+                })
                 .collect();
         }
         let mut queue = self.direct_targets(target).to_vec();
+        if queue.is_empty()
+            && let Some(trace) = trace.as_deref_mut()
+        {
+            trace.considered(Consideration {
+                server: target.chars().take(64).collect(),
+                tier: 0,
+                eligibility: Eligibility::UnknownRoute,
+                score: None,
+            });
+        }
         let mut result = Vec::new();
         let mut seen = HashSet::new();
+        let mut tier = 0;
         while !queue.is_empty() {
             let mut next = Vec::new();
             let mut batch = Vec::new();
@@ -117,7 +179,9 @@ impl Network {
                 if !seen.insert(id.clone()) {
                     continue;
                 }
-                if let Some(candidate) = self.candidate(&id, player, current) {
+                if let Some(candidate) =
+                    self.considered_candidate(&id, player, current, tier, &mut trace)
+                {
                     batch.push(candidate);
                 }
                 if fallback {
@@ -127,6 +191,7 @@ impl Network {
             batch.sort_by(|a, b| a.score.total_cmp(&b.score));
             result.extend(batch);
             queue = next;
+            tier += 1;
         }
         result
     }
@@ -135,7 +200,7 @@ impl Network {
         self.config
             .servers
             .keys()
-            .filter(|id| self.candidate(id, player, None).is_some())
+            .filter(|id| self.candidate(id, player, None).is_ok())
             .cloned()
             .collect::<Vec<_>>()
             .join(", ")

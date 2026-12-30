@@ -124,23 +124,23 @@ impl Proxy {
             "Unsupported connection state"
         );
         let network = self.runtime.snapshot();
+        let mut trace = network.telemetry.begin(network.revision, "login", "");
         if self
             .runtime
             .draining
             .load(std::sync::atomic::Ordering::Acquire)
         {
-            return wire
-                .send(&text(0, &network.config.lang.plain("login.draining")))
-                .await;
+            let failure = login::rejection(&network, "login.draining", trace.id());
+            trace.finish(false, "Proxy is draining");
+            return wire.send(&failure).await;
         }
         let Some(protocol) =
             ClientProtocol::from_handshake(version, &network.config.experimental_protocols)
         else {
-            return wire
-                .send(&text(0, &network.config.lang.plain("login.version")))
-                .await;
+            let failure = login::rejection(&network, "login.version", trace.id());
+            trace.finish(false, "Unsupported client protocol");
+            return wire.send(&failure).await;
         };
-        let mut trace = network.telemetry.begin(network.revision, "login", "");
         let mut guard = None;
         let result = timeout(
             Duration::from_secs(20),
@@ -171,14 +171,13 @@ impl Proxy {
                     _ => "login.failed",
                 };
                 return wire
-                    .send(&text(0, &network.config.lang.plain(reason)))
+                    .send(&login::rejection(&network, reason, trace_id))
                     .await;
             }
             Err(_) => {
+                let failure = login::rejection(&network, "login.timeout", trace.id());
                 trace.finish(false, "Login timed out");
-                return wire
-                    .send(&text(0, &network.config.lang.plain("login.timeout")))
-                    .await;
+                return wire.send(&failure).await;
             }
         };
         let mut client = ClientLink::new(wire, protocol);

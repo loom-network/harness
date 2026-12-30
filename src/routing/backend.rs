@@ -1,13 +1,15 @@
+mod login;
+
 use crate::operations::telemetry::Trace;
+use crate::operations::telemetry::routing::{Eligibility, Outcome};
 use crate::protocol::auth::Profile;
-use crate::protocol::packet::{Fields, handshake, string};
+use crate::protocol::packet::Fields;
 use crate::protocol::wire::Wire;
 use crate::routing::control::{Admission, Network};
 use crate::routing::route::Candidate;
-use anyhow::{Result, bail, ensure};
+use anyhow::{Result, bail};
 use std::collections::HashSet;
 use std::time::Duration;
-use tokio::net::TcpStream;
 use tokio::time::timeout;
 use uuid::Uuid;
 
@@ -108,11 +110,12 @@ impl Network {
                 .candidates(target, player.profile.player, current, false)
                 .is_empty()
             && self.wake(target, player, current, trace).await;
-        let mut candidates = std::collections::VecDeque::from(self.candidates(
+        let mut candidates = std::collections::VecDeque::from(self.route_candidates(
             target,
             player.profile.player,
             current,
             fallback,
+            Some(trace),
         ));
         let mut retried = HashSet::new();
         if candidates.is_empty() && warming {
@@ -130,10 +133,12 @@ impl Network {
                 && from != to
             {
                 reason = "Incompatible shared player state".into();
+                trace.exclude(&id, Eligibility::StateProfileMismatch);
                 continue;
             }
             if current.is_some() && server.reconnect_only {
                 reason = format!("{id} requires a fresh login");
+                trace.exclude(&id, Eligibility::ReconnectRequired);
                 continue;
             }
             if current.is_some()
@@ -143,6 +148,7 @@ impl Network {
                     .find(|c| !player.channels.contains(*c))
             {
                 reason = format!("{id} requires the mod channel {channel}");
+                trace.exclude(&id, Eligibility::MissingChannel);
                 continue;
             }
             let admission = player.admission(&candidate);
@@ -156,13 +162,14 @@ impl Network {
                     candidate.health.capacity
                 ),
             );
+            trace.stage("prepare journal");
             self.track_prepare(&id, &admission, trace.id()).await?;
             let result = timeout(Duration::from_secs(5), async {
                 trace.stage("reservation");
                 self.action(&id, "/reserve", &admission).await?;
                 trace.stage("backend login");
                 let (wire, success) =
-                    login(server.address, &admission, client.as_deref_mut()).await?;
+                    login::login(server.address, &admission, client.as_deref_mut()).await?;
                 trace.stage("commit");
                 self.action(&id, "/commit", &admission).await?;
                 Ok::<_, anyhow::Error>((wire, success))
@@ -171,6 +178,7 @@ impl Network {
             self.telemetry.admission(matches!(result, Ok(Ok(_))));
             match result {
                 Ok(Ok((wire, success))) => {
+                    trace.attempt(&id, Outcome::Prepared);
                     eprintln!(
                         "{} -> {id} via {target}, generation {}, trace {}",
                         player.profile.name,
@@ -190,6 +198,7 @@ impl Network {
                     });
                 }
                 Ok(Err(error)) => {
+                    trace.attempt(&id, Outcome::Rejected);
                     reason = format!("{id} could not accept the transfer: {error}");
                     eprintln!("Rejected {id}: {error}");
                     if candidate.spawn.is_some()
@@ -205,6 +214,7 @@ impl Network {
                     }
                 }
                 Err(_) => {
+                    trace.attempt(&id, Outcome::TimedOut);
                     reason = format!("{id} admission timed out");
                     eprintln!("Timed out preparing {id}");
                 }
@@ -228,53 +238,5 @@ impl Network {
             tokio::time::sleep(Duration::from_millis(100)).await;
         }
         bail!("Source ownership is uncertain")
-    }
-}
-
-async fn login(
-    address: std::net::SocketAddr,
-    admission: &Admission,
-    mut client: Option<&mut Wire>,
-) -> Result<(Wire, Vec<u8>)> {
-    let mut wire = Wire::new(TcpStream::connect(address).await?)?;
-    wire.send(&handshake("localhost", address.port())).await?;
-    let mut hello = vec![0];
-    string(&admission.name, &mut hello);
-    hello.extend_from_slice(admission.ticket.as_bytes());
-    wire.send(&hello).await?;
-    loop {
-        let packet = wire.read().await?;
-        let mut fields = Fields::new(&packet);
-        match fields.byte()? {
-            0 => bail!("Backend refused login"),
-            2 => {
-                ensure!(
-                    fields.take(16)? == admission.player.as_bytes()
-                        && fields.string(16)? == admission.name,
-                    "Backend profile mismatch"
-                );
-                return Ok((wire, packet));
-            }
-            3 => {
-                let threshold = fields.int()?;
-                fields.finish()?;
-                wire.compress(threshold);
-            }
-            4 => {
-                let Some(client) = client.as_deref_mut() else {
-                    bail!("Destination requires login negotiation");
-                };
-                let query_id = fields.int()?;
-                client.send(&packet).await?;
-                let response = client.read().await?;
-                let mut reply = Fields::new(&response);
-                ensure!(
-                    reply.byte()? == 2 && reply.int()? == query_id,
-                    "Unexpected login query response"
-                );
-                wire.send(&response).await?;
-            }
-            _ => bail!("Unsupported backend login packet"),
-        }
     }
 }

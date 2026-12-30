@@ -55,6 +55,7 @@ pub async fn start(address: SocketAddr, runtime: Runtime) -> Result<()> {
     let app = Router::new()
         .route("/metrics", get(metrics))
         .route("/history/{player}", get(history))
+        .route("/traces/{trace}", get(trace))
         .route("/reload", post(reload))
         .route("/proxy-drain", post(drain))
         .route("/proxy-reopen", post(reopen))
@@ -132,6 +133,24 @@ async fn history(
     Ok(([(header::CACHE_CONTROL, "no-store")], Json(data)).into_response())
 }
 
+async fn trace(
+    State(admin): State<Admin>,
+    headers: HeaderMap,
+    Path(id): Path<Uuid>,
+) -> Result<impl IntoResponse, StatusCode> {
+    admin.authorize(&headers)?;
+    let record = admin
+        .runtime
+        .snapshot()
+        .telemetry
+        .trace(id)
+        .ok_or(StatusCode::NOT_FOUND)?;
+    Ok((
+        [(header::CACHE_CONTROL, "no-store")],
+        Json(record.as_ref().clone()),
+    ))
+}
+
 async fn reload(State(admin): State<Admin>, headers: HeaderMap) -> Result<Response, StatusCode> {
     admin.authorize(&headers)?;
     match admin.runtime.reload().await {
@@ -156,11 +175,18 @@ pub async fn cli(path: &str, action: &str, argument: Option<String>) -> Result<(
             .context("Missing admin_listen")?
     };
     ensure!(address.ip().is_loopback(), "Administration must be local");
-    let endpoint = if action == "history" {
-        let player: Uuid = argument.context("Expected a player UUID")?.parse()?;
-        format!("history/{player}")
-    } else {
-        action.to_owned()
+    let endpoint = match action {
+        "history" => format!(
+            "history/{}",
+            argument
+                .context("Expected a player UUID")?
+                .parse::<Uuid>()?
+        ),
+        "trace" => format!(
+            "traces/{}",
+            argument.context("Expected a trace UUID")?.parse::<Uuid>()?
+        ),
+        _ => action.to_owned(),
     };
     let client = reqwest::Client::builder()
         .no_proxy()

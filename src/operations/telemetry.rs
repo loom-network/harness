@@ -1,6 +1,7 @@
 mod denials;
 mod history;
 mod permissions;
+pub(crate) mod routing;
 use crate::operations::metrics::Metrics;
 use serde::Serialize;
 use std::collections::{HashMap, VecDeque};
@@ -10,6 +11,7 @@ use uuid::Uuid;
 
 const MAX_PLAYERS: usize = 512;
 const PER_PLAYER: usize = 32;
+const RECENT_TRACES: usize = 2048;
 
 #[derive(Clone, Serialize)]
 pub struct SessionInfo {
@@ -41,17 +43,27 @@ pub struct Record {
     pub kind: &'static str,
     pub source: String,
     pub requested: String,
+    pub routes: Vec<String>,
     pub destination: String,
     pub reason: String,
     pub success: bool,
     pub elapsed_ms: f64,
     pub stages: Vec<Stage>,
+    pub candidates: Vec<routing::Consideration>,
+    pub attempts: Vec<routing::Attempt>,
+    #[serde(skip_serializing_if = "is_zero")]
+    omitted_events: usize,
+}
+
+fn is_zero(value: &usize) -> bool {
+    *value == 0
 }
 
 #[derive(Default)]
 struct State {
     sessions: HashMap<Uuid, SessionInfo>,
-    history: HashMap<Uuid, VecDeque<Record>>,
+    history: HashMap<Uuid, VecDeque<Arc<Record>>>,
+    traces: VecDeque<Arc<Record>>,
     denied: HashMap<Uuid, VecDeque<denials::Denial>>,
     metrics: Metrics,
 }
@@ -92,11 +104,15 @@ impl Telemetry {
                 kind,
                 source: source.into(),
                 requested: String::new(),
+                routes: Vec::new(),
                 destination: String::new(),
                 reason: String::new(),
                 success: false,
                 elapsed_ms: 0.0,
                 stages: Vec::new(),
+                candidates: Vec::new(),
+                attempts: Vec::new(),
+                omitted_events: 0,
             }),
         }
     }
@@ -204,8 +220,19 @@ impl Telemetry {
             .into_iter()
             .flatten()
             .rev()
-            .cloned()
+            .map(|record| record.as_ref().clone())
             .collect()
+    }
+
+    pub(crate) fn trace(&self, id: Uuid) -> Option<Arc<Record>> {
+        self.0
+            .lock()
+            .unwrap()
+            .traces
+            .iter()
+            .rev()
+            .find(|record| record.trace_id == id)
+            .cloned()
     }
 
     pub fn metrics(&self) -> String {
@@ -223,6 +250,11 @@ impl Telemetry {
     fn store(&self, player: Option<Uuid>, record: Record) {
         let mut state = self.0.lock().unwrap();
         state.metrics.observe(&record);
+        let record = Arc::new(record);
+        if state.traces.len() == RECENT_TRACES {
+            state.traces.pop_front();
+        }
+        state.traces.push_back(record.clone());
         let Some(player) = player else { return };
         if state.history.len() >= MAX_PLAYERS
             && !state.history.contains_key(&player)
@@ -239,55 +271,5 @@ impl Telemetry {
             entries.pop_front();
         }
         entries.push_back(record);
-    }
-}
-
-impl Trace {
-    pub fn player(&mut self, player: Uuid) {
-        self.player = Some(player);
-    }
-
-    pub fn route(&mut self, requested: &str) {
-        self.record.as_mut().unwrap().requested = requested.chars().take(64).collect();
-        self.stage("routing");
-    }
-
-    pub fn destination(&mut self, name: &str, reason: &str) {
-        let record = self.record.as_mut().unwrap();
-        record.destination = name.into();
-        record.reason = reason.into();
-    }
-
-    pub fn stage(&mut self, name: &'static str) {
-        let now = Instant::now();
-        let stages = &mut self.record.as_mut().unwrap().stages;
-        if stages.len() < 64 {
-            stages.push(Stage {
-                name: self.name,
-                ms: now.duration_since(self.stage).as_secs_f64() * 1000.0,
-            });
-        }
-        self.stage = now;
-        self.name = name;
-    }
-
-    pub fn finish(&mut self, success: bool, reason: &str) {
-        if self.record.is_none() {
-            return;
-        }
-        self.stage("complete");
-        let mut record = self.record.take().unwrap();
-        record.success = success;
-        if !success {
-            record.reason = reason.chars().take(160).collect();
-        }
-        record.elapsed_ms = self.started.elapsed().as_secs_f64() * 1000.0;
-        self.owner.store(self.player, record);
-    }
-}
-
-impl Drop for Trace {
-    fn drop(&mut self) {
-        self.finish(false, "Interrupted");
     }
 }

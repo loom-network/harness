@@ -52,9 +52,13 @@ impl Session {
             .event(&self.player, Event::Switch, &self.backend.id, target)
             .await;
         if let Some(reason) = output.deny {
-            return self
-                .feedback(Tone::Warning, harness_ui::Text::Plain(reason))
-                .await;
+            let mut trace = self.trace("switch");
+            let reference = trace.id();
+            trace.route(target);
+            trace.finish(false, &reason);
+            self.feedback(Tone::Warning, harness_ui::Text::Plain(reason))
+                .await?;
+            return self.routing_reference(reference).await;
         }
         let target = output.route.as_deref().unwrap_or(target);
         let can_wait = !fallback && boot.is_none();
@@ -93,6 +97,7 @@ impl Session {
         match result {
             Ok(prepared) => self.transfer(prepared, false, trace).await,
             Err(error) => {
+                let reference = trace.id();
                 trace.finish(false, &error.to_string());
                 self.transfer_failed(target, &error.to_string()).await?;
                 if (can_wait || self.waiting_for(target))
@@ -116,7 +121,8 @@ impl Session {
                         "travel.failed",
                         &[("server", target), ("current", &self.backend.id.clone())],
                     )
-                    .await
+                    .await?;
+                    self.routing_reference(reference).await
                 }
             }
         }
@@ -128,6 +134,7 @@ impl Session {
         fallback: bool,
         trace: &mut Trace,
     ) -> Result<Prepared> {
+        trace.route(target);
         if self
             .backend
             .capabilities
@@ -209,13 +216,19 @@ impl Session {
         match result {
             Ok(prepared) => self.transfer(prepared, lost, trace).await,
             Err(_) => {
+                let reference = trace.id();
                 trace.finish(false, "No fallback available");
+                let lang = &self.network.config.lang;
                 let packet = disconnect(
                     0x1d,
-                    &self.network.config.lang.raw(
-                        self.player.locale.as_deref(),
-                        "login.recovery",
-                        &[],
+                    &format!(
+                        "{}\n{}",
+                        lang.raw(self.player.locale.as_deref(), "login.recovery", &[]),
+                        lang.raw(
+                            self.player.locale.as_deref(),
+                            "login.reference",
+                            &[("trace", &reference.to_string())]
+                        ),
                     ),
                 );
                 self.client.send(&packet).await?;

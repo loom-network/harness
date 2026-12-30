@@ -5,7 +5,7 @@ use tokio::sync::mpsc;
 use uuid::Uuid;
 
 const HELP: &str = "help | reload | list | addons | inspect | status [server] | drain <server> | \
-reopen <server> | proxy-drain | proxy-reopen | history <name or UUID> | metrics | stop";
+reopen <server> | proxy-drain | proxy-reopen | history <name or UUID> | trace <UUID> | metrics | stop";
 
 // Blocking terminal input must never occupy a Tokio worker or delay a shutdown.
 fn input() -> mpsc::Receiver<String> {
@@ -140,6 +140,13 @@ async fn execute(runtime: &Runtime, words: &[&str]) -> Result<bool> {
                 "{}",
                 serde_json::to_string_pretty(&network.telemetry.history(id))?
             );
+        }
+        ["trace", id] => {
+            let record = network
+                .telemetry
+                .trace(id.parse()?)
+                .ok_or_else(|| anyhow::anyhow!("Trace not found on this proxy"))?;
+            println!("{}", serde_json::to_string_pretty(record.as_ref())?);
         }
         ["metrics"] => print!("{}", super::metrics::render(&network)),
         _ => bail!("Unknown command or arguments. Type help."),
