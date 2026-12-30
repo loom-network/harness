@@ -10,6 +10,7 @@ use tokio::task::JoinSet;
 pub struct Runtime {
     pub audience: super::audience::Registry,
     pub draining: Arc<std::sync::atomic::AtomicBool>,
+    gateway_peer: Option<Arc<std::sync::atomic::AtomicBool>>,
     current: watch::Sender<Network>,
     pub web: harness_web::Web,
     pub(crate) maintenance: super::maintenance::Queue,
@@ -19,6 +20,16 @@ pub struct Runtime {
 
 impl Runtime {
     pub async fn new(path: &str, config: Config) -> Result<Self> {
+        let gateway_peer = config
+            .cluster
+            .as_ref()
+            .and_then(|cluster| {
+                cluster
+                    .gateway
+                    .as_ref()
+                    .map(|gateway| gateway.watch_peer(cluster.address, config.listen))
+            })
+            .transpose()?;
         let mut network = Network::new(config)?;
         if network.cluster.is_none() {
             network.journal = Some(super::recovery::Journal::open(
@@ -32,6 +43,7 @@ impl Runtime {
         let runtime = Self {
             audience,
             draining: Default::default(),
+            gateway_peer,
             current,
             web,
             maintenance: Default::default(),
@@ -65,6 +77,12 @@ impl Runtime {
 
     pub fn snapshot(&self) -> Network {
         self.current.borrow().clone()
+    }
+
+    pub(crate) fn replacement_ready(&self) -> bool {
+        self.gateway_peer
+            .as_ref()
+            .is_none_or(|ready| ready.load(std::sync::atomic::Ordering::Acquire))
     }
 
     pub(crate) fn claim_maintenance(

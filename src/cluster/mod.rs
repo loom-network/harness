@@ -1,3 +1,4 @@
+pub(crate) mod gateway;
 mod service;
 use anyhow::{Context, Result, ensure};
 use harness_coordination::{Identity, Reply, Request};
@@ -14,6 +15,7 @@ pub struct Config {
     pub state: PathBuf,
     pub id: Uuid,
     pub replacement: Option<SocketAddr>,
+    pub gateway: Option<gateway::Config>,
 }
 
 #[derive(Clone)]

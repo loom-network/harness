@@ -1,0 +1,135 @@
+mod health;
+
+use crate::Limits;
+use anyhow::{Result, ensure};
+use health::Probe;
+pub(crate) use health::Readiness;
+use serde::Deserialize;
+use std::collections::HashSet;
+use std::net::SocketAddr;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::Duration;
+use tokio::net::{TcpListener, TcpStream};
+use tokio::task::JoinSet;
+
+#[derive(Clone, Debug, Deserialize, PartialEq, Eq)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct Config {
+    pub(crate) listen: SocketAddr,
+    pub(crate) proxies: [Node; 2],
+}
+
+#[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct Node {
+    pub(crate) game: SocketAddr,
+    pub(crate) admin: SocketAddr,
+}
+
+impl Config {
+    pub(crate) fn validate(&self, coordinator: SocketAddr, offline_fixture: bool) -> Result<()> {
+        ensure!(
+            self.listen.port() > 0 && (!offline_fixture || self.listen.ip().is_loopback()),
+            "Invalid gateway listener"
+        );
+        let mut ports = HashSet::from([self.listen.port()]);
+        ensure!(
+            ports.insert(coordinator.port()),
+            "Gateway and coordinator ports must differ"
+        );
+        for node in self.proxies {
+            for address in [node.game, node.admin] {
+                ensure!(
+                    address.ip().is_loopback()
+                        && address.port() > 0
+                        && ports.insert(address.port()),
+                    "Gateway game and admin listeners need distinct loopback ports"
+                );
+            }
+        }
+        Ok(())
+    }
+
+    pub(crate) fn contains(&self, game: SocketAddr, admin: Option<SocketAddr>) -> bool {
+        self.proxies
+            .iter()
+            .any(|node| node.game == game && Some(node.admin) == admin)
+    }
+
+    pub(crate) fn watch_peer(
+        &self,
+        coordinator: SocketAddr,
+        local: SocketAddr,
+    ) -> Result<Arc<AtomicBool>> {
+        let other = self
+            .proxies
+            .iter()
+            .copied()
+            .find(|node| node.game != local)
+            .ok_or_else(|| anyhow::anyhow!("Missing peer proxy"))?;
+        let probe = Probe::new(coordinator, self.listen)?;
+        let ready = Arc::new(AtomicBool::new(false));
+        let destination = ready.clone();
+        tokio::spawn(async move {
+            let mut updates = tokio::time::interval(Duration::from_millis(500));
+            updates.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+            loop {
+                updates.tick().await;
+                destination.store(probe.accepts(other).await, Ordering::Release);
+            }
+        });
+        Ok(ready)
+    }
+}
+
+pub(super) struct Gateway {
+    listener: TcpListener,
+    proxies: [Node; 2],
+    probe: Arc<Probe>,
+}
+
+impl Gateway {
+    pub(super) async fn bind(config: &Config, coordinator: SocketAddr) -> Result<Self> {
+        let listener = TcpListener::bind(config.listen).await?;
+        let probe = Arc::new(Probe::new(coordinator, config.listen)?);
+        eprintln!("Gateway listening on {}", listener.local_addr()?);
+        Ok(Self {
+            listener,
+            proxies: config.proxies,
+            probe,
+        })
+    }
+
+    pub(super) async fn serve(self) -> Result<()> {
+        let mut connections = JoinSet::new();
+        let mut limits = Limits::default();
+        loop {
+            tokio::select! {
+                accepted = self.listener.accept() => {
+                    let (client, peer) = accepted?;
+                    if connections.len() >= 512 || !limits.accept(peer.ip()) {
+                        continue;
+                    }
+                    connections.spawn(relay(client, self.proxies, self.probe.clone()));
+                }
+                _ = connections.join_next(), if !connections.is_empty() => {}
+            }
+        }
+    }
+}
+
+async fn relay(mut client: TcpStream, proxies: [Node; 2], probe: Arc<Probe>) {
+    let (primary, secondary) = tokio::join!(probe.accepts(proxies[0]), probe.accepts(proxies[1]));
+    for (node, ready) in proxies.into_iter().zip([primary, secondary]) {
+        if !ready {
+            continue;
+        }
+        if let Ok(Ok(mut proxy)) =
+            tokio::time::timeout(Duration::from_millis(500), TcpStream::connect(node.game)).await
+        {
+            let _ = tokio::io::copy_bidirectional(&mut client, &mut proxy).await;
+            return;
+        }
+    }
+}

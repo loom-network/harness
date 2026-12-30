@@ -141,6 +141,14 @@ impl Config {
                     "Invalid proxy replacement"
                 );
             }
+            if let Some(gateway) = &cluster.gateway {
+                gateway.validate(cluster.address, self.offline_fixture)?;
+                ensure!(
+                    gateway.contains(self.listen, self.admin_listen),
+                    "Configure this proxy's game and admin listeners in the gateway"
+                );
+                addresses.insert(gateway.listen);
+            }
         }
         if let Some(address) = self.admin_listen {
             ensure!(

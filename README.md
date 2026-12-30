@@ -98,6 +98,21 @@ entry = ["hub", "survival"]
 
 A switch reserves a slot, verifies the backend profile and confirms the reservation before releasing the source player. A rejected preparation leaves the source connection intact. The destination enters play only after source removal and client reconfiguration. Failure after source release can require a fresh login. The proxy keeps session information in memory. Backend connection loss triggers a bounded fallback attempt. Ctrl+C stops new connections and sends a shutdown message to active players.
 
+### Two proxies on one address
+
+Give each Harness proxy its own loopback game and admin ports and a unique `cluster.id`. Configure both with the same coordinator, gateway and reachable `cluster.replacement` address. The coordinator hosts the gateway and uses the shared admin token to check which proxies are accepting connections.
+
+```toml
+[cluster.gateway]
+listen = "127.0.0.1:25565"
+proxies = [
+  {game = "127.0.0.1:25571", admin = "127.0.0.1:25581"},
+  {game = "127.0.0.1:25572", admin = "127.0.0.1:25582"},
+]
+```
+
+Run `harness.exe harness.toml coordinator`, then start the two proxies. Players connect to the gateway address. Use `proxy-drain` on one proxy before restarting it. New joins use the other proxy, and players on the draining proxy transfer through the gateway once the other proxy is ready. The coordinator restores their last confirmed Loom destination. Drain the second proxy after the first one is accepting connections again.
+
 ## Addons
 
 Put trusted Java 21 addon JARs in `addons/` beside `harness.toml`. Install the Java host once as `harness-host.jar` beside the executable. Start Harness or run `reload` to discover the JARs. Each addon registers its own commands. Harness stores addon data in [the configured database](sdk/STORE.md) and imports existing JSON on first use. A proxy with an empty addon directory runs without Java.

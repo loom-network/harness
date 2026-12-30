@@ -9,21 +9,33 @@ const { adminPort, crash, host, proxyPort, serveHarness, serveProxy, waitForStat
 const coordinatorPort = 25633;
 const replacementPort = 25634;
 const replacementAdminPort = 25636;
+const gatewayPort = 25637;
 
-function clustered(fixture) {
+function clustered(fixture, gateway = false) {
   const env = {
     ...fixture.env,
     HARNESS_CLUSTER_TOKEN: randomBytes(32).toString("hex"),
   };
   const ledger = path.resolve(fixture.root, "ledger.json");
   const base = fs.readFileSync(fixture.file, "utf8");
+  const nodes = { first: randomUUID(), second: randomUUID() };
+  const ingress = gateway ? [
+    `replacement = "${host}:${gatewayPort}"`,
+    "[cluster.gateway]",
+    `listen = "${host}:${gatewayPort}"`,
+    "proxies = [",
+    `  {game = "${host}:${proxyPort}", admin = "${host}:${adminPort}"},`,
+    `  {game = "${host}:${replacementPort}", admin = "${host}:${replacementAdminPort}"},`,
+    "]",
+    "",
+  ].join("\n") : "";
   const config = (name, port, admin) => {
     const file = path.join(fixture.root, name + ".toml");
     const listeners = base
       .replace(`listen = "${host}:${proxyPort}"`, `listen = "${host}:${port}"`)
       .replace(`admin_listen = "${host}:${adminPort}"`, `admin_listen = "${host}:${admin}"`);
     fs.writeFileSync(file, listeners +
-      `\n[cluster]\naddress = "${host}:${coordinatorPort}"\nstate = ${JSON.stringify(ledger)}\nid = "${randomUUID()}"\n`);
+      `\n[cluster]\naddress = "${host}:${coordinatorPort}"\nstate = ${JSON.stringify(ledger)}\nid = "${nodes[name]}"\n` + ingress);
     return file;
   };
   const first = config("first", proxyPort, adminPort);
@@ -34,6 +46,9 @@ function clustered(fixture) {
     return fs.existsSync(ledger) ? JSON.parse(fs.readFileSync(ledger, "utf8")) : {};
   }
   return {
+    env,
+    nodes,
+    gatewayPort,
     async start() {
       coordinator = await serveHarness([first, "coordinator"], "Coordinator listening", env);
       replacement = await serveProxy(second, env);
@@ -48,6 +63,7 @@ function clustered(fixture) {
     },
     openSource: () => serveProxy(first, env),
     route: (player) => read().handoffs?.[player],
+    lease: (player) => read().leases?.[player],
     async waitForLease(player) {
       await waitForState("crashed proxy lease expiry", () => {
         const lease = read().leases?.[player];

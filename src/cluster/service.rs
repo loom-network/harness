@@ -60,11 +60,26 @@ pub async fn serve(config: &Config) -> Result<()> {
         .route("/admin", post(handle))
         .with_state(service);
     let listener = tokio::net::TcpListener::bind(config.address).await?;
+    let gateway = if let Some(gateway) = &config.gateway {
+        Some(super::gateway::Gateway::bind(gateway, config.address).await?)
+    } else {
+        None
+    };
     eprintln!("Coordinator listening on {}", config.address);
-    axum::serve(listener, app)
-        .with_graceful_shutdown(async {
-            let _ = tokio::signal::ctrl_c().await;
-        })
-        .await?;
-    Ok(())
+    let control = async {
+        axum::serve(listener, app)
+            .with_graceful_shutdown(async {
+                let _ = tokio::signal::ctrl_c().await;
+            })
+            .await?;
+        Ok(())
+    };
+    if let Some(gateway) = gateway {
+        tokio::select! {
+            result = control => result,
+            result = gateway.serve() => result,
+        }
+    } else {
+        control.await
+    }
 }

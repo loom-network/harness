@@ -19,7 +19,7 @@ struct Admin {
     token: Arc<str>,
 }
 
-fn token() -> Result<String> {
+pub(crate) fn token() -> Result<String> {
     let token = std::env::var("HARNESS_ADMIN_TOKEN")
         .context("Set HARNESS_ADMIN_TOKEN for administration")?;
     ensure!(
@@ -58,6 +58,7 @@ pub async fn start(address: SocketAddr, runtime: Runtime) -> Result<()> {
         .route("/reload", post(reload))
         .route("/proxy-drain", post(drain))
         .route("/proxy-reopen", post(reopen))
+        .route("/proxy-status", get(proxy_status))
         .with_state(admin);
     let listener = TcpListener::bind(address).await?;
     tokio::spawn(async move {
@@ -66,6 +67,19 @@ pub async fn start(address: SocketAddr, runtime: Runtime) -> Result<()> {
         }
     });
     Ok(())
+}
+
+async fn proxy_status(
+    State(admin): State<Admin>,
+    headers: HeaderMap,
+) -> Result<impl IntoResponse, StatusCode> {
+    admin.authorize(&headers)?;
+    Ok((
+        [(header::CACHE_CONTROL, "no-store")],
+        Json(crate::cluster::gateway::Readiness::from_runtime(
+            &admin.runtime,
+        )),
+    ))
 }
 
 async fn metrics(State(admin): State<Admin>, headers: HeaderMap) -> Result<Response, StatusCode> {

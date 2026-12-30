@@ -80,12 +80,16 @@ async fn main() -> Result<()> {
     let config = Config::load(&path)?;
     let listener = TcpListener::bind(config.listen).await?;
     let admin_listen = config.admin_listen;
+    let behind_gateway = config
+        .cluster
+        .as_ref()
+        .is_some_and(|cluster| cluster.gateway.is_some());
     let runtime = Runtime::new(&path, config).await?;
+    let (shutdown, stop) = watch::channel(false);
+    let proxy = proxy::Proxy::new(runtime.clone(), stop)?;
     if let Some(address) = admin_listen {
         operations::admin::start(address, runtime.clone()).await?;
     }
-    let (shutdown, stop) = watch::channel(false);
-    let proxy = proxy::Proxy::new(runtime.clone(), stop)?;
     eprintln!("Harness listening on {}", listener.local_addr()?);
     let mut console = Box::pin(operations::console::run(runtime.clone()));
     let mut sessions = JoinSet::new();
@@ -94,7 +98,7 @@ async fn main() -> Result<()> {
         tokio::select! {
             result = listener.accept() => {
                 let (socket, peer) = result?;
-                if sessions.len() >= 512 || !limits.accept(peer.ip()) { continue; }
+                if sessions.len() >= 512 || (!behind_gateway && !limits.accept(peer.ip())) { continue; }
                 let proxy = proxy.clone();
                 sessions.spawn(async move {
                     if let Err(error) = proxy.connect(socket).await { eprintln!("{peer}: {error}"); }
@@ -109,6 +113,9 @@ async fn main() -> Result<()> {
         }
     }
     drop(listener);
+    runtime
+        .draining
+        .store(true, std::sync::atomic::Ordering::Release);
     drop(console);
     shutdown.send_replace(true);
     runtime.web.stop().await;

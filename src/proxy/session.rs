@@ -174,6 +174,7 @@ impl Session {
             .runtime
             .draining
             .load(std::sync::atomic::Ordering::Acquire)
+            && self.runtime.replacement_ready()
             && let Some(replacement) = self
                 .network
                 .config
