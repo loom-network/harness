@@ -50,7 +50,7 @@ impl Entities {
                 let indices = self.types.get(&id).map_or(&[][..], |&kind| match target {
                     Target::Java1219 => java1219::metadata_indices::indices(kind),
                     Target::Java12111 => java12111::metadata_indices::indices(kind),
-                    Target::Java261 => java261::metadata_indices::indices(kind),
+                    Target::Java261 | Target::Java262 => java261::metadata_indices::indices(kind),
                     _ => metadata_indices::indices(kind),
                 });
                 metadata::values(&mut fields, indices, &mut output, target)?;

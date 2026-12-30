@@ -1,5 +1,8 @@
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
+const { spawn } = require("node:child_process");
+const { once } = require("node:events");
+const path = require("node:path");
 const mc = require("../../../loom/tools/stress/build/node_modules/minecraft-protocol");
 const { connect, waitFor } = require("./client.cjs");
 const {
@@ -8,13 +11,14 @@ const {
 const { relay } = require("./recovery/relay.cjs");
 const { install, verifyModern, verifyLegacy, verifyVirtualMenu } = require("./protocol-dialog.cjs");
 
-function connectModern(version) {
+function connectModern(version, options = {}) {
   const client = mc.createClient({
     host,
     port: proxyPort,
     version,
     auth: "offline",
     username: "Bridge" + version.replaceAll(".", ""),
+    ...options,
   });
   client.on("error", error => console.error(error));
   client.on("disconnect", packet => console.error("Login disconnect", packet.reason));
@@ -91,7 +95,7 @@ async function run() {
   const fixture = createFixture();
   install(fixture.root);
   const config = fs.readFileSync(fixture.file, "utf8");
-  fs.writeFileSync(fixture.file, "experimental_protocols = [771, 772, 773, 774, 775]\n" + config);
+  fs.writeFileSync(fixture.file, "experimental_protocols = [771, 772, 773, 774, 775, 776]\n" + config);
   const relays = [];
   let proxy;
   try {
@@ -110,6 +114,11 @@ async function run() {
       assert.equal(pong.version.protocol, protocol);
       await modern(version, ++callbacks);
     }
+    // The patched 26.1 codec runs in its own process to isolate the library's codec cache.
+    const probe = spawn(process.execPath, [path.join(__dirname, "protocol-probe-776.cjs"), String(++callbacks)],
+      { stdio: "inherit" });
+    const [code] = await once(probe, "exit");
+    assert.equal(code, 0, "Protocol 776 probe failed");
     await legacy();
   } finally {
     if (proxy) await crash(proxy);
@@ -118,7 +127,11 @@ async function run() {
   }
 }
 
-run().catch(error => {
-  console.error(error);
-  process.exitCode = 1;
-});
+if (require.main === module) {
+  run().catch(error => {
+    console.error(error);
+    process.exitCode = 1;
+  });
+}
+
+module.exports = { connectModern, entered };

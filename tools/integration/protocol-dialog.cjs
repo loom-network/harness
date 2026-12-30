@@ -94,7 +94,7 @@ function dialogAction(client, version, id, payload = Buffer.from([0])) {
     Buffer.from([payload.length]), payload]));
 }
 
-async function verifyModern(client, version, count) {
+async function verifyModern(client, version, count, label = version) {
   const dialog = await nativeDialog(client);
   const id = dialog.yes.action.id;
   assert.match(id, /^harness:submit\/[\da-f-]+$/);
@@ -113,7 +113,7 @@ async function verifyModern(client, version, count) {
   await reply;
   dialogAction(client, version, nextDialog.no.action.id);
   await command(client, "bridgecounts", `Bridge counts: ${count} submitted, ${count} cancelled`);
-  console.log(`${version} native form submitted and cancelled exactly once`);
+  console.log(`${label} native form submitted and cancelled exactly once`);
 }
 
 async function openMenu(client, command, title) {
@@ -142,9 +142,8 @@ async function openMenu(client, command, title) {
   return { window, contents };
 }
 
-async function verifyVirtualMenu(client, version) {
+async function verifyVirtualMenu(client, version, key = minecraftData(version).itemsByName.trial_key.id) {
   const { window, contents } = await openMenu(client, "bridgemenu", /Bridge menu/);
-  const key = minecraftData(version).itemsByName.trial_key.id;
   assert.equal(contents.items[0].itemId, key);
   const reply = waitFor(client, "Bridge menu clicked");
   client.write("window_click", {

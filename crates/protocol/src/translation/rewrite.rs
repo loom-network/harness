@@ -24,9 +24,6 @@ pub(super) fn same_layout<'a>(
         }
         (Phase::Play, Flow::Clientbound, "block_change") => (8, Registry::BlockState),
         (Phase::Play, Flow::Clientbound, "block_action") => (10, Registry::Block),
-        (Phase::Play, Flow::Clientbound, "tile_entity_data") => {
-            return world::block_entity(payload, target).map(Cow::Owned);
-        }
         _ => return Ok(Cow::Borrowed(payload)),
     };
     let mut fields = Fields::new(payload);
@@ -139,7 +136,7 @@ pub(super) fn body<'a>(
             particles::world(payload, target).map(Cow::Owned)
         }
         (Phase::Play, Flow::Clientbound, "entity_update_attributes") => {
-            entity::attributes(payload).map(Cow::Owned)
+            entity::attributes(payload, target).map(Cow::Owned)
         }
         (Phase::Play, Flow::Clientbound, "advancements") => {
             presentation::advancements(payload, target).map(Cow::Owned)

@@ -17,7 +17,7 @@ callback. Generated packet IDs and registry maps are inputs to those
 checks.
 
 Protocol 767 is enabled by default. A local fixture can opt into
-`experimental_protocols = [771, 772, 773, 774, 775]` for 1.21.6 through 26.1.2.
+`experimental_protocols = [771, 772, 773, 774, 775, 776]` for 1.21.6 through 26.2.
 Protocol 772 shares the 771 packet layouts and remaps shifted item and sound
 IDs. Protocol 773 adds its own packet IDs, packed velocity, spawn dimensions,
 and typed item data. Protocol 774 adds the environment and timeline registries
@@ -25,6 +25,11 @@ and remaps item component IDs. Protocol 775 adds world clocks, expanded mob
 variants, and nested item templates. The 26.1.2 protocol fixture passes world
 entry, switches, command trees, menu clicks, and both native dialog callbacks.
 Vanilla 26.1.2 qualification is in progress.
+Protocol 776 adds the session ID, gameplay login flag, scoreboard team fields,
+and updated registries. A 26.2 packet probe decoded both Loom worlds and their
+command trees, switched servers, clicked a menu, and submitted and cancelled
+the native dialog once each. The probe extends the 26.1.2 schema with the
+26.2 fields exercised by the fixture.
 Run `node tools/integration/protocol-bridge.cjs` with a local Harness build
 and the Loom stress dependencies installed. It exercises these client
 protocols against two Loom backends, including world entry, command tree
@@ -45,6 +50,9 @@ reads the reference registry order from ViaVersion's `identifier-table.nbt`
 and `identifiers-VERSION.nbt`. The importer has been checked through 26.4.
 These files describe numeric registry IDs. Packet codecs still need separate
 implementation and verification.
+The adjacent registry tables can be regenerated with
+`node tools/protocol/generate-via-registry-tables.cjs DIR 26.1 26.2`
+using the `mappings-26.1to26.2.nbt` data from the same ViaVersion release.
 
 [Mojang Java releases](https://www.minecraft.net/en-us/article/minecraft-java-edition-26-4-1)
 · [ViaVersion protocol catalog](https://github.com/ViaVersion/ViaVersion/blob/5.13.2/api/src/main/java/com/viaversion/viaversion/api/protocol/version/ProtocolVersion.java)

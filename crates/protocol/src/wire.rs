@@ -51,6 +51,10 @@ impl Wire {
         self.writer.cipher = Some(Cipher::new(secret));
     }
 
+    pub fn is_encrypted(&self) -> bool {
+        self.reader.cipher.is_some()
+    }
+
     pub fn compress(&mut self, threshold: usize) {
         self.reader.compression = Some(threshold);
         self.writer.compression = Some(threshold);

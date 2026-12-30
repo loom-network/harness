@@ -6,7 +6,8 @@ mod play;
 pub(super) mod typed_item;
 
 use super::{
-    Encoding, Flow, Packet, Phase, Target, java261, java12111, packet_table::Tables, world,
+    Encoding, Flow, Packet, Phase, Target, banner_tags::BannerTags, java261, java262, java12111,
+    packet_table::Tables, world,
 };
 use crate::packet::{Fields, string, varint};
 use anyhow::{Context, Result, bail};
@@ -21,9 +22,23 @@ const TABLES: Tables = Tables {
 #[derive(Default)]
 pub struct ClientboundState {
     dimension: Option<String>,
+    encrypted: bool,
+    banner_tags: BannerTags,
 }
 
 impl ClientboundState {
+    pub fn new(encrypted: bool) -> Self {
+        Self {
+            encrypted,
+            ..Self::default()
+        }
+    }
+
+    pub fn reset_world(&mut self) {
+        self.dimension = None;
+        self.banner_tags = BannerTags::default();
+    }
+
     /// Publishes a translated packet using the selected client's wire layout.
     pub fn publish<'a>(
         &mut self,
@@ -93,6 +108,20 @@ impl ClientboundState {
         }
         if target >= Target::Java261 {
             output = java261::publish(phase, output, self.dimension.as_deref())?;
+            if matches!(phase, Phase::Configuration) {
+                match packet.name {
+                    "registry_data" => self.banner_tags.register(Fields::new(payload))?,
+                    "tags" => {
+                        output = self
+                            .banner_tags
+                            .fill_missing(Fields::new(payload), output[0])?
+                    }
+                    _ => {}
+                }
+            }
+        }
+        if target >= Target::Java262 {
+            output = java262::publish(phase, output, self.encrypted)?;
         }
         Ok(Cow::Owned(output))
     }

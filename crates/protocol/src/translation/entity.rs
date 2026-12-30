@@ -1,7 +1,8 @@
+use super::Target;
 use crate::packet::{Fields, varint};
-use anyhow::{Result, bail, ensure};
+use anyhow::{Context, Result, bail, ensure};
 
-pub(super) fn attributes(payload: &[u8]) -> Result<Vec<u8>> {
+pub(super) fn attributes(payload: &[u8], target: Target) -> Result<Vec<u8>> {
     let mut fields = Fields::new(payload);
     let entity = fields.int()?;
     let count = fields.int()?;
@@ -16,6 +17,9 @@ pub(super) fn attributes(payload: &[u8]) -> Result<Vec<u8>> {
             30 => 32,
             id => bail!("Unknown 1.21.1 attribute {id}"),
         };
+        let attribute = target
+            .modern_attribute(attribute)
+            .context("Unknown attribute")?;
         varint(attribute, &mut output);
         output.extend_from_slice(fields.take(8)?);
         let modifiers = fields.int()?;

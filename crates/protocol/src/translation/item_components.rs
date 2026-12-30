@@ -2,7 +2,7 @@ mod text;
 
 use super::{Target, inventory, java261, java1219::typed_item, java12111, nbt};
 use crate::packet::{Fields, varint};
-use anyhow::{Result, bail, ensure};
+use anyhow::{Context, Result, bail, ensure};
 
 // Packet component identifiers in Java 1.21.1 order, with their 1.21.6 equivalents.
 const IDS: [Option<u8>; 57] = [
@@ -88,7 +88,7 @@ pub(super) fn rewrite(
         (15, None) => patch.hide_all = true,
         (_, Some(component)) => {
             patch.count += 1;
-            patch.bytes.push(component_id(component, target));
+            patch.bytes.push(component_id(component, target)?);
             payload(legacy, component, fields, patch, depth, target)?;
         }
         _ => bail!("No equivalent for item component {legacy}"),
@@ -108,17 +108,19 @@ pub(super) fn finish(
         patch.hidden.dedup();
         patch.count += 1;
         patch.bytes.extend([
-            component_id(TOOLTIP_DISPLAY, target),
+            component_id(TOOLTIP_DISPLAY, target)?,
             u8::from(patch.hide_all),
         ]);
         varint(patch.hidden.len(), &mut patch.bytes);
-        patch
-            .bytes
-            .extend(patch.hidden.into_iter().map(|id| component_id(id, target)));
+        for id in patch.hidden {
+            patch.bytes.push(component_id(id, target)?);
+        }
     }
     let mut removed_ids = Vec::with_capacity(removed);
     for _ in 0..removed {
-        removed_ids.extend(mapped(fields.int()?)?.map(|id| component_id(id, target)));
+        if let Some(id) = mapped(fields.int()?)? {
+            removed_ids.push(component_id(id, target)?);
+        }
     }
     varint(patch.count, output);
     varint(removed_ids.len(), output);
@@ -127,17 +129,22 @@ pub(super) fn finish(
     Ok(())
 }
 
-fn component_id(id: u8, target: Target) -> u8 {
+fn component_id(id: u8, target: Target) -> Result<u8> {
     let id = if target >= Target::Java12111 {
         java12111::component_id(id)
     } else {
         id
     };
-    if target >= Target::Java261 {
+    let id = if target >= Target::Java261 {
         java261::component_id(id)
     } else {
         id
-    }
+    };
+    let id = target
+        .modern_component(id.into())
+        .context("Unknown item data component")?;
+    ensure!(id < 128, "Item component ID exceeds a one-byte VarInt");
+    Ok(id as u8)
 }
 
 fn mapped(legacy: usize) -> Result<Option<u8>> {

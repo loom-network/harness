@@ -1,4 +1,5 @@
 mod append;
+mod jukebox;
 mod wolf;
 
 use super::{Target, java261, java12111, nbt, registry_nbt};
@@ -51,7 +52,7 @@ impl Target {
         };
         let specific = match self {
             Self::Java12111 => java12111::TIMELINE,
-            Self::Java261 => java261::REGISTRIES,
+            Self::Java261 | Self::Java262 => java261::REGISTRIES,
             _ => &[],
         };
         modern.iter().chain(specific).copied()
@@ -154,6 +155,9 @@ pub(super) fn rewrite(payload: &[u8], target: Target) -> Result<Option<Vec<u8>>>
             payload,
             include_bytes!("../../registries/775/trim_material.bin"),
         );
+    }
+    if name == "minecraft:jukebox_song" && target >= Target::Java261 {
+        return jukebox::fill_missing(payload, target);
     }
     let entry = match name {
         "minecraft:wolf_variant" if target >= Target::Java261 => wolf::with_baby_assets,

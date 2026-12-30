@@ -11,13 +11,12 @@ const HEIGHTMAPS: [&[u8]; 6] = [
     b"MOTION_BLOCKING_NO_LEAVES",
 ];
 
-fn block_entity_id(legacy: usize, target: Target) -> Result<usize> {
+fn block_entity_id(legacy: usize, target: Target) -> Result<Option<usize>> {
     ensure!(legacy < 44, "Unknown 1.21.1 block entity type {legacy}");
-    Ok(
-        legacy
-            + usize::from(legacy >= 10)
-            + usize::from(target >= Target::Java1219 && legacy >= 39),
-    )
+    let modern = legacy
+        + usize::from(legacy >= 10)
+        + usize::from(target >= Target::Java1219 && legacy >= 39);
+    Ok(target.modern_block_entity(modern))
 }
 
 pub(super) fn chunk(payload: &[u8], target: Target) -> Result<Vec<u8>> {
@@ -32,24 +31,44 @@ pub(super) fn chunk(payload: &[u8], target: Target) -> Result<Vec<u8>> {
         entities <= fields.rest().len() / 5,
         "Invalid chunk block entity count"
     );
-    varint(entities, &mut output);
+    let mut translated = Vec::new();
+    let mut translated_count = 0;
     for _ in 0..entities {
-        output.extend_from_slice(fields.take(3)?);
-        varint(block_entity_id(fields.int()?, target)?, &mut output);
-        output.extend_from_slice(nbt::anonymous(&mut fields)?);
+        let position = fields.take(3)?;
+        let id = block_entity_id(fields.int()?, target)?;
+        let data = nbt::anonymous(&mut fields)?;
+        if let Some(id) = id {
+            translated_count += 1;
+            translated.extend_from_slice(position);
+            varint(id, &mut translated);
+            translated.extend_from_slice(data);
+        }
     }
+    varint(translated_count, &mut output);
+    output.extend(translated);
     // The four light masks and both light arrays have the same wire layout.
     output.extend_from_slice(fields.rest());
     Ok(output)
 }
 
-pub(super) fn block_entity(payload: &[u8], target: Target) -> Result<Vec<u8>> {
+pub(super) fn block_entity(
+    payload: &[u8],
+    target: Target,
+    packet_id: u8,
+) -> Result<Option<Vec<u8>>> {
     let mut fields = Fields::new(payload);
-    let mut output = fields.take(8)?.to_vec();
-    varint(block_entity_id(fields.int()?, target)?, &mut output);
-    output.extend_from_slice(nbt::anonymous(&mut fields)?);
+    let position = fields.take(8)?;
+    let id = block_entity_id(fields.int()?, target)?;
+    let data = nbt::anonymous(&mut fields)?;
     fields.finish()?;
-    Ok(output)
+    Ok(id.map(|id| {
+        let mut output = Vec::with_capacity(payload.len() + 2);
+        varint(packet_id.into(), &mut output);
+        output.extend_from_slice(position);
+        varint(id, &mut output);
+        output.extend_from_slice(data);
+        output
+    }))
 }
 
 fn heightmaps(fields: &mut Fields<'_>, output: &mut Vec<u8>) -> Result<()> {

@@ -77,10 +77,17 @@ async function readViaRegistries(directory, release) {
     })]));
 }
 
+async function readViaMappings(directory, from, to) {
+  const data = await read(path.join(directory, `mappings-${from}to${to}.nbt`));
+  assert.equal(data.version, 2, "Use version 2 registry data");
+  return Object.fromEntries(Object.entries(data).filter(([, table]) => Number.isInteger(table?.id))
+    .map(([key, table]) => [key, { ids: indexes(table), mappedSize: table.mappedSize }]));
+}
+
 if (require.main === module) {
   const [directory, release] = process.argv.slice(2);
   readViaRegistries(directory, release).then(result => console.log(JSON.stringify(result)))
     .catch(error => { console.error(error.message); process.exitCode = 1; });
 }
 
-module.exports = { indexes, readViaRegistries };
+module.exports = { indexes, readViaMappings, readViaRegistries };

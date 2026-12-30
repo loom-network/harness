@@ -1,5 +1,6 @@
 //! Packet identities for translating a 1.21.6 client against a 1.21.1 backend.
 
+mod banner_tags;
 mod chunk_sections;
 mod commands;
 mod configuration;
@@ -10,6 +11,7 @@ mod item_components;
 mod java12111;
 mod java1219;
 mod java261;
+mod java262;
 mod login;
 mod metadata;
 mod metadata_indices;
@@ -104,6 +106,13 @@ fn translate_identified(
     packet: Packet,
     payload: &[u8],
 ) -> Result<Option<Vec<u8>>> {
+    if matches!(
+        (phase, flow, packet.name),
+        (Phase::Play, Flow::Clientbound, "tile_entity_data")
+    ) && let Encoding::Same(id) = packet.encoding
+    {
+        return world::block_entity(payload, target, id);
+    }
     if matches!(
         (phase, flow, packet.name),
         (Phase::Play, Flow::Clientbound, "set_slot")

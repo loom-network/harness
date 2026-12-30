@@ -18,6 +18,7 @@ impl ClientProtocol {
             773 => Some(Self::Bridged(Target::Java1219)),
             774 => Some(Self::Bridged(Target::Java12111)),
             775 => Some(Self::Bridged(Target::Java261)),
+            776 => Some(Self::Bridged(Target::Java262)),
             _ => None,
         }
     }
@@ -40,6 +41,7 @@ impl ClientProtocol {
             Self::Bridged(Target::Java1219) => 773,
             Self::Bridged(Target::Java12111) => 774,
             Self::Bridged(Target::Java261) => 775,
+            Self::Bridged(Target::Java262) => 776,
         }
     }
 
@@ -51,6 +53,7 @@ impl ClientProtocol {
             Self::Bridged(Target::Java1219) => "1.21.9–1.21.10",
             Self::Bridged(Target::Java12111) => "1.21.11",
             Self::Bridged(Target::Java261) => "26.1–26.1.2",
+            Self::Bridged(Target::Java262) => "26.2",
         }
     }
 
@@ -61,7 +64,8 @@ impl ClientProtocol {
         let packet = target
             .translate(Phase::Login, Flow::Clientbound, frame)?
             .ok_or_else(|| anyhow::anyhow!("Missing translated login success"))?;
-        let packet = ClientboundState::default().publish(target, Phase::Login, &packet)?;
+        let packet =
+            ClientboundState::new(wire.is_encrypted()).publish(target, Phase::Login, &packet)?;
         wire.send(&packet).await
     }
 }
@@ -83,13 +87,14 @@ pub(crate) struct ClientLink {
 
 impl ClientLink {
     pub(crate) fn new(wire: Wire, protocol: ClientProtocol) -> Self {
+        let front = ClientboundState::new(wire.is_encrypted());
         Self {
             inner: wire.into_link(),
             protocol,
             phase: Phase::Login,
             recipes: RecipeBook::default(),
             entities: Entities::default(),
-            front: ClientboundState::default(),
+            front,
         }
     }
 
@@ -98,7 +103,7 @@ impl ClientLink {
         if matches!(phase, Phase::Configuration) {
             self.recipes = RecipeBook::default();
             self.entities = Entities::default();
-            self.front = ClientboundState::default();
+            self.front.reset_world();
         }
     }
 
