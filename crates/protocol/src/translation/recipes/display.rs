@@ -29,9 +29,9 @@ impl Entry {
                 }
                 varint(ingredients.len(), &mut display);
                 for input in &ingredients {
-                    input_display(input, &mut display);
+                    input_display(input, &mut display, target);
                 }
-                item_display(&output, &mut display);
+                item_display(&output, &mut display, target)?;
                 station("crafting_table", &mut display, target)?;
                 (category.min(3), ingredients)
             }
@@ -43,9 +43,9 @@ impl Entry {
                 kind,
             } => {
                 display.push(2);
-                input_display(&ingredient, &mut display);
+                input_display(&ingredient, &mut display, target);
                 display.push(1); // Any fuel.
-                item_display(&output, &mut display);
+                item_display(&output, &mut display, target)?;
                 let (station_name, category) = match kind {
                     0 => ("furnace", 4 + category.min(2)),
                     1 => ("blast_furnace", if category == 1 { 7 } else { 8 }),
@@ -86,23 +86,24 @@ fn station(name: &str, output: &mut Vec<u8>, target: Target) -> Result<()> {
     let item = target
         .registry_id(Registry::Item, Flow::Clientbound, id)
         .context("Missing crafting station")?;
-    output.push(2);
+    output.push(if target >= Target::Java261 { 4 } else { 2 });
     varint(item, output);
     Ok(())
 }
 
-fn input_display(ids: &[usize], output: &mut Vec<u8>) {
+fn input_display(ids: &[usize], output: &mut Vec<u8>, target: Target) {
+    let item = if target >= Target::Java261 { 4 } else { 2 };
     match ids {
         [] => output.push(0),
         [id] => {
-            output.push(2);
+            output.push(item);
             varint(*id, output);
         }
         _ => {
-            output.push(7);
+            output.push(if target >= Target::Java261 { 10 } else { 7 });
             varint(ids.len(), output);
             for id in ids {
-                output.push(2);
+                output.push(item);
                 varint(*id, output);
             }
         }

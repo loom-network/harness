@@ -97,7 +97,7 @@ pub(super) fn decode(data: &[u8], target: Target) -> Result<(Book, Vec<u8>)> {
     varint(stones.len(), &mut update);
     for (_, input, result) in stones {
         item_set(&input, &mut update);
-        item_display(&result, &mut update);
+        item_display(&result, &mut update, target)?;
     }
     Ok((book, update))
 }

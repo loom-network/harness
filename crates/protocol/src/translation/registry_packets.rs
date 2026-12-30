@@ -1,46 +1,60 @@
-use super::{Target, java12111, nbt, registry_nbt};
+mod append;
+mod wolf;
+
+use super::{Target, java261, java12111, nbt, registry_nbt};
 use crate::packet::{Fields, string, varint};
 use anyhow::{Result, ensure};
 use std::sync::OnceLock;
 
-pub fn supplemental_registries() -> &'static [Vec<u8>] {
-    static REGISTRIES: OnceLock<Vec<Vec<u8>>> = OnceLock::new();
-    REGISTRIES.get_or_init(|| {
-        vec![
-            variants("frog", &["temperate", "warm", "cold"]),
-            variants(
-                "cat",
-                &[
-                    "tabby",
-                    "black",
-                    "red",
-                    "siamese",
-                    "british_shorthair",
-                    "calico",
-                    "persian",
-                    "ragdoll",
-                    "white",
-                    "jellie",
-                    "all_black",
-                ],
-            ),
-            variants("pig", &["temperate"]),
-            variants("cow", &["temperate"]),
-            variants("chicken", &["temperate"]),
-            wolf_sounds(),
-            instruments(),
-            registry("minecraft:dialog", 0),
-        ]
-    })
+pub fn supplemental_registries(target: Target) -> impl Iterator<Item = &'static Vec<u8>> {
+    static COMMON: OnceLock<Vec<Vec<u8>>> = OnceLock::new();
+    static VARIANTS: OnceLock<Vec<Vec<u8>>> = OnceLock::new();
+    let common = COMMON.get_or_init(|| vec![instruments(), registry("minecraft:dialog", 0)]);
+    let variants = if target >= Target::Java261 {
+        &[][..]
+    } else {
+        VARIANTS.get_or_init(|| {
+            vec![
+                variants("frog", &["temperate", "warm", "cold"]),
+                variants(
+                    "cat",
+                    &[
+                        "tabby",
+                        "black",
+                        "red",
+                        "siamese",
+                        "british_shorthair",
+                        "calico",
+                        "persian",
+                        "ragdoll",
+                        "white",
+                        "jellie",
+                        "all_black",
+                    ],
+                ),
+                variants("pig", &["temperate"]),
+                variants("cow", &["temperate"]),
+                variants("chicken", &["temperate"]),
+                wolf_sounds(),
+            ]
+        })
+    };
+    variants.iter().chain(common)
 }
 
 impl Target {
-    pub fn additional_registries(self) -> &'static [&'static [u8]] {
-        if self >= Self::Java12111 {
+    pub fn additional_registries(self) -> impl Iterator<Item = &'static [u8]> {
+        let modern = if self >= Self::Java12111 {
             java12111::REGISTRIES
         } else {
             &[]
-        }
+        };
+        let specific = match self {
+            Self::Java12111 => java12111::TIMELINE,
+            Self::Java261 => java261::REGISTRIES,
+            _ => &[],
+        };
+        modern.iter().chain(specific).copied()
     }
 }
 
@@ -135,9 +149,19 @@ pub(super) fn rewrite(payload: &[u8], target: Target) -> Result<Option<Vec<u8>>>
     if name == "minecraft:damage_type" {
         return damage_types(fields, target);
     }
+    if name == "minecraft:trim_material" && target >= Target::Java261 {
+        return append::required(
+            payload,
+            include_bytes!("../../registries/775/trim_material.bin"),
+        );
+    }
     let entry = match name {
-        "minecraft:wolf_variant" => wolf_assets,
+        "minecraft:wolf_variant" if target >= Target::Java261 => wolf::with_baby_assets,
+        "minecraft:wolf_variant" => wolf::with_adult_assets,
         "minecraft:worldgen/biome" if target >= Target::Java12111 => java12111::environment::biome,
+        "minecraft:dimension_type" if target >= Target::Java261 => {
+            java12111::environment::dimension_with_clock
+        }
         "minecraft:dimension_type" if target >= Target::Java12111 => {
             java12111::environment::dimension
         }
@@ -224,41 +248,4 @@ fn damage_types(mut fields: Fields<'_>, target: Target) -> Result<Option<Vec<u8>
         output.push(0);
     }
     Ok(Some(output))
-}
-
-fn wolf_assets(fields: &mut Fields<'_>, output: &mut Vec<u8>) -> Result<()> {
-    ensure!(fields.byte()? == 10, "Expected a wolf variant compound");
-    output.push(10);
-    let mut assets = [None; 3];
-    loop {
-        let input = fields.rest();
-        let tag = fields.byte()?;
-        if tag == 0 {
-            break;
-        }
-        let name = nbt::name(fields)?;
-        let value = nbt::child(fields, tag)?;
-        let asset_index = match name {
-            b"wild_texture" => 0,
-            b"tame_texture" => 1,
-            b"angry_texture" => 2,
-            b"biomes" => continue,
-            _ => {
-                output.extend_from_slice(&input[..input.len() - fields.rest().len()]);
-                continue;
-            }
-        };
-        ensure!(tag == 8, "Expected a wolf texture ID");
-        assets[asset_index] = Some(value);
-    }
-    output.push(10);
-    utf("assets", output);
-    for (name, asset) in ["wild", "tame", "angry"].into_iter().zip(assets) {
-        let asset = asset.ok_or_else(|| anyhow::anyhow!("Missing wolf texture {name}"))?;
-        output.push(8);
-        utf(name, output);
-        output.extend_from_slice(asset);
-    }
-    output.extend([0, 0]);
-    Ok(())
 }

@@ -175,8 +175,25 @@ pub(super) fn body<'a>(
             fields.finish()?;
             Ok(Cow::Owned(output))
         }
+        (Phase::Play, Flow::Serverbound, "block_place") => place_block(payload).map(Cow::Owned),
         _ => bail!("Missing {phase:?} {flow:?} conversion for {name}"),
     }
+}
+
+fn place_block(payload: &[u8]) -> Result<Vec<u8>> {
+    let mut fields = Fields::new(payload);
+    ensure!(fields.int()? <= 1, "Invalid placement hand");
+    fields.take(8)?;
+    ensure!(fields.int()? <= 5, "Invalid placement face");
+    fields.take(12)?;
+    ensure!(fields.byte()? <= 1, "Invalid inside-block flag");
+    let compatible = payload.len() - fields.rest().len();
+    ensure!(fields.byte()? <= 1, "Invalid world-border flag");
+    let sequence = fields.int()?;
+    fields.finish()?;
+    let mut output = payload[..compatible].to_vec();
+    varint(sequence, &mut output);
+    Ok(output)
 }
 
 fn sound(payload: &[u8], target: Target) -> Result<Cow<'_, [u8]>> {

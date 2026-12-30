@@ -32,3 +32,5 @@ generate(schema(releases.find(release => release.protocol === 773)),
   "java1219/metadata_indices.rs", "pub(in crate::translation)");
 generate(schema(releases.find(release => release.protocol === 774)),
   "java12111/metadata_indices.rs", "pub(in crate::translation)");
+generate(schema(releases.find(release => release.protocol === 775)),
+  "java261/metadata_indices.rs", "pub(in crate::translation)");

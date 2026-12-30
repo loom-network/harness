@@ -136,9 +136,23 @@ fn item_set(input: &[usize], output: &mut Vec<u8>) {
     }
 }
 
-fn item_display(stack: &[u8], output: &mut Vec<u8>) {
-    output.push(3);
-    output.extend_from_slice(stack);
+fn item_display(stack: &[u8], output: &mut Vec<u8>, target: Target) -> Result<()> {
+    if target < Target::Java261 {
+        output.push(3);
+        output.extend_from_slice(stack);
+        return Ok(());
+    }
+    let mut fields = Fields::new(stack);
+    let count = fields.int()?;
+    if count == 0 {
+        output.push(0);
+        return fields.finish();
+    }
+    output.push(5);
+    varint(fields.int()?, output);
+    varint(count, output);
+    output.extend_from_slice(fields.rest());
+    Ok(())
 }
 
 fn published_item(stack: &[u8]) -> Result<Option<usize>> {

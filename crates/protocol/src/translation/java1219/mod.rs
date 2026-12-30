@@ -5,7 +5,9 @@ mod motion;
 mod play;
 pub(super) mod typed_item;
 
-use super::{Encoding, Flow, Packet, Phase, Target, java12111, packet_table::Tables, world};
+use super::{
+    Encoding, Flow, Packet, Phase, Target, java261, java12111, packet_table::Tables, world,
+};
 use crate::packet::{Fields, string, varint};
 use anyhow::{Context, Result, bail};
 use std::borrow::Cow;
@@ -89,16 +91,32 @@ impl ClientboundState {
         if target >= Target::Java12111 {
             output = java12111::publish(phase, output)?;
         }
+        if target >= Target::Java261 {
+            output = java261::publish(phase, output, self.dimension.as_deref())?;
+        }
         Ok(Cow::Owned(output))
     }
 }
 
 impl Target {
     /// Normalizes a newer client packet before legacy commands and connection state see it.
-    pub fn read_front(self, phase: Phase, frame: Vec<u8>) -> Result<Option<Vec<u8>>> {
+    pub fn read_front(
+        self,
+        phase: Phase,
+        frame: Vec<u8>,
+        sneaking: bool,
+    ) -> Result<Option<Vec<u8>>> {
         if self < Self::Java1219 {
             return Ok(Some(frame));
         }
+        let frame = if self >= Self::Java261 {
+            let Some(frame) = java261::read(phase, frame, sneaking)? else {
+                return Ok(None);
+            };
+            frame
+        } else {
+            frame
+        };
         let frame = if self >= Self::Java12111 {
             java12111::read(phase, frame)?
         } else {
@@ -146,7 +164,7 @@ fn remaps_packet_ids_and_uses_the_current_spawn_dimension() -> Result<()> {
     assert_eq!(fields.take(4)?, [0; 4]);
     fields.finish()?;
     assert_eq!(
-        target.read_front(Phase::Play, vec![0x0f])?,
+        target.read_front(Phase::Play, vec![0x0f], false)?,
         Some(vec![0x0f])
     );
     Ok(())

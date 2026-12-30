@@ -1,4 +1,4 @@
-use super::{Flow, Registry, Target, java1219, java12111, metadata, metadata_indices};
+use super::{Flow, Registry, Target, java261, java1219, java12111, metadata, metadata_indices};
 use crate::packet::{Fields, varint};
 use anyhow::{Context, Result, ensure};
 use std::collections::HashMap;
@@ -13,6 +13,10 @@ pub struct Entities {
 }
 
 impl Entities {
+    pub fn sneaking(&self) -> bool {
+        self.sneaking
+    }
+
     pub fn clientbound(&mut self, data: &[u8], target: Target) -> Result<Option<Vec<u8>>> {
         let mut fields = Fields::new(data);
         let action = fields.int()?;
@@ -46,6 +50,7 @@ impl Entities {
                 let indices = self.types.get(&id).map_or(&[][..], |&kind| match target {
                     Target::Java1219 => java1219::metadata_indices::indices(kind),
                     Target::Java12111 => java12111::metadata_indices::indices(kind),
+                    Target::Java261 => java261::metadata_indices::indices(kind),
                     _ => metadata_indices::indices(kind),
                 });
                 metadata::values(&mut fields, indices, &mut output, target)?;

@@ -9,6 +9,7 @@ mod inventory;
 mod item_components;
 mod java12111;
 mod java1219;
+mod java261;
 mod login;
 mod metadata;
 mod metadata_indices;

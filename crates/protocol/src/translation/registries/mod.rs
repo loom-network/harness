@@ -5,6 +5,8 @@ mod java1218_clientbound;
 mod java1218_serverbound;
 mod java1219_clientbound;
 mod java1219_serverbound;
+mod java261_clientbound;
+mod java261_serverbound;
 mod serverbound;
 
 use super::Flow;
@@ -29,6 +31,36 @@ pub enum Target {
     Java1218,
     Java1219,
     Java12111,
+    Java261,
+}
+
+macro_rules! ranges {
+    ($table:ident, $registry:expr) => {
+        match $registry {
+            Registry::Block => $table::BLOCKS,
+            Registry::BlockState => $table::BLOCK_STATES,
+            Registry::Effect => $table::EFFECTS,
+            Registry::Entity => $table::ENTITIES,
+            Registry::Item => $table::ITEMS,
+            Registry::Particle => $table::PARTICLES,
+            Registry::Sound => $table::SOUNDS,
+        }
+    };
+}
+
+macro_rules! edge {
+    ($name:ident, $minimum:ident, $clientbound:ident, $serverbound:ident) => {
+        fn $name(self, registry: Registry, flow: Flow, id: usize) -> Option<usize> {
+            if self < Self::$minimum {
+                return Some(id);
+            }
+            let table = match flow {
+                Flow::Clientbound => ranges!($clientbound, registry),
+                Flow::Serverbound => ranges!($serverbound, registry),
+            };
+            map(table, id)
+        }
+    };
 }
 
 impl Target {
@@ -41,20 +73,23 @@ impl Target {
             _ => return self.registry_id(Registry::Entity, Flow::Clientbound, legacy),
         };
         let id = self.java1219_id(Registry::Entity, Flow::Clientbound, base)?;
-        self.java12111_id(Registry::Entity, Flow::Clientbound, id)
+        let id = self.java12111_id(Registry::Entity, Flow::Clientbound, id)?;
+        self.java261_id(Registry::Entity, Flow::Clientbound, id)
     }
 
-    /// Compose the legacy conversion with any registry changes on the newer edge.
+    /// Composes the registry transitions in protocol order.
     pub fn registry_id(self, registry: Registry, flow: Flow, id: usize) -> Option<usize> {
         match flow {
             Flow::Clientbound => {
                 let modern = registry_id(registry, flow, id)?;
                 let modern = self.java1218_id(registry, flow, modern)?;
                 let modern = self.java1219_id(registry, flow, modern)?;
-                self.java12111_id(registry, flow, modern)
+                let modern = self.java12111_id(registry, flow, modern)?;
+                self.java261_id(registry, flow, modern)
             }
             Flow::Serverbound => {
-                let modern = self.java12111_id(registry, flow, id)?;
+                let modern = self.java261_id(registry, flow, id)?;
+                let modern = self.java12111_id(registry, flow, modern)?;
                 let modern = self.java1219_id(registry, flow, modern)?;
                 let modern = self.java1218_id(registry, flow, modern)?;
                 registry_id(registry, flow, modern)
@@ -76,74 +111,31 @@ impl Target {
         map(ranges, id)
     }
 
-    fn java1219_id(self, registry: Registry, flow: Flow, id: usize) -> Option<usize> {
-        if self < Self::Java1219 {
-            return Some(id);
-        }
-        use java1219_clientbound as clientbound;
-        use java1219_serverbound as serverbound;
-        let ranges = match (registry, flow) {
-            (Registry::Block, Flow::Clientbound) => clientbound::BLOCKS,
-            (Registry::Block, Flow::Serverbound) => serverbound::BLOCKS,
-            (Registry::BlockState, Flow::Clientbound) => clientbound::BLOCK_STATES,
-            (Registry::BlockState, Flow::Serverbound) => serverbound::BLOCK_STATES,
-            (Registry::Effect, Flow::Clientbound) => clientbound::EFFECTS,
-            (Registry::Effect, Flow::Serverbound) => serverbound::EFFECTS,
-            (Registry::Entity, Flow::Clientbound) => clientbound::ENTITIES,
-            (Registry::Entity, Flow::Serverbound) => serverbound::ENTITIES,
-            (Registry::Item, Flow::Clientbound) => clientbound::ITEMS,
-            (Registry::Item, Flow::Serverbound) => serverbound::ITEMS,
-            (Registry::Particle, Flow::Clientbound) => clientbound::PARTICLES,
-            (Registry::Particle, Flow::Serverbound) => serverbound::PARTICLES,
-            (Registry::Sound, Flow::Clientbound) => clientbound::SOUNDS,
-            (Registry::Sound, Flow::Serverbound) => serverbound::SOUNDS,
-        };
-        map(ranges, id)
-    }
-
-    fn java12111_id(self, registry: Registry, flow: Flow, id: usize) -> Option<usize> {
-        if self < Self::Java12111 {
-            return Some(id);
-        }
-        use java12111_clientbound as clientbound;
-        use java12111_serverbound as serverbound;
-        let ranges = match (registry, flow) {
-            (Registry::Block, Flow::Clientbound) => clientbound::BLOCKS,
-            (Registry::Block, Flow::Serverbound) => serverbound::BLOCKS,
-            (Registry::BlockState, Flow::Clientbound) => clientbound::BLOCK_STATES,
-            (Registry::BlockState, Flow::Serverbound) => serverbound::BLOCK_STATES,
-            (Registry::Effect, Flow::Clientbound) => clientbound::EFFECTS,
-            (Registry::Effect, Flow::Serverbound) => serverbound::EFFECTS,
-            (Registry::Entity, Flow::Clientbound) => clientbound::ENTITIES,
-            (Registry::Entity, Flow::Serverbound) => serverbound::ENTITIES,
-            (Registry::Item, Flow::Clientbound) => clientbound::ITEMS,
-            (Registry::Item, Flow::Serverbound) => serverbound::ITEMS,
-            (Registry::Particle, Flow::Clientbound) => clientbound::PARTICLES,
-            (Registry::Particle, Flow::Serverbound) => serverbound::PARTICLES,
-            (Registry::Sound, Flow::Clientbound) => clientbound::SOUNDS,
-            (Registry::Sound, Flow::Serverbound) => serverbound::SOUNDS,
-        };
-        map(ranges, id)
-    }
+    edge!(
+        java1219_id,
+        Java1219,
+        java1219_clientbound,
+        java1219_serverbound
+    );
+    edge!(
+        java12111_id,
+        Java12111,
+        java12111_clientbound,
+        java12111_serverbound
+    );
+    edge!(
+        java261_id,
+        Java261,
+        java261_clientbound,
+        java261_serverbound
+    );
 }
 
 /// Maps a numeric ID by registry name, or by the block and its state properties.
 pub fn registry_id(registry: Registry, flow: Flow, id: usize) -> Option<usize> {
-    let ranges = match (registry, flow) {
-        (Registry::Block, Flow::Clientbound) => clientbound::BLOCKS,
-        (Registry::Block, Flow::Serverbound) => serverbound::BLOCKS,
-        (Registry::BlockState, Flow::Clientbound) => clientbound::BLOCK_STATES,
-        (Registry::BlockState, Flow::Serverbound) => serverbound::BLOCK_STATES,
-        (Registry::Effect, Flow::Clientbound) => clientbound::EFFECTS,
-        (Registry::Effect, Flow::Serverbound) => serverbound::EFFECTS,
-        (Registry::Entity, Flow::Clientbound) => clientbound::ENTITIES,
-        (Registry::Entity, Flow::Serverbound) => serverbound::ENTITIES,
-        (Registry::Item, Flow::Clientbound) => clientbound::ITEMS,
-        (Registry::Item, Flow::Serverbound) => serverbound::ITEMS,
-        (Registry::Particle, Flow::Clientbound) => clientbound::PARTICLES,
-        (Registry::Particle, Flow::Serverbound) => serverbound::PARTICLES,
-        (Registry::Sound, Flow::Clientbound) => clientbound::SOUNDS,
-        (Registry::Sound, Flow::Serverbound) => serverbound::SOUNDS,
+    let ranges = match flow {
+        Flow::Clientbound => ranges!(clientbound, registry),
+        Flow::Serverbound => ranges!(serverbound, registry),
     };
     map(ranges, id)
 }

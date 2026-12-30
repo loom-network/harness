@@ -31,3 +31,5 @@ const java1219 = schema(releases.find(release => release.protocol === 773));
 edge(path.join(output, "java1219"), java1218, java1219);
 const java12111 = schema(releases.find(release => release.protocol === 774));
 edge(path.join(output, "java12111"), java1219, java12111);
+const java261 = schema(releases.find(release => release.protocol === 775));
+edge(path.join(output, "java261"), java12111, java261);

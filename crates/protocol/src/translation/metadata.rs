@@ -43,6 +43,18 @@ pub(super) fn values(
             modern
         };
         let mapped = mapped + usize::from(target >= Target::Java12111 && mapped >= 28);
+        let mapped = if target >= Target::Java261 {
+            mapped
+                + match mapped {
+                    0..=21 => 0,
+                    22 => 1,
+                    23..=26 => 2,
+                    27 => 3,
+                    _ => 4,
+                }
+        } else {
+            mapped
+        };
         varint(mapped, output);
         value(kind, fields, output, target)?;
     }

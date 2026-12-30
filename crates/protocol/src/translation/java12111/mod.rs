@@ -8,8 +8,8 @@ use super::{Encoding, Flow, Packet, Phase, packet_table::Tables};
 use crate::packet::{Fields, varint};
 use anyhow::{Result, bail};
 
+pub(super) const TIMELINE: &[&[u8]] = &[include_bytes!("../../../registries/774/timeline.bin")];
 pub(super) const REGISTRIES: &[&[u8]] = &[
-    include_bytes!("../../../registries/774/timeline.bin"),
     include_bytes!("../../../registries/774/zombie_nautilus_variant.bin"),
     include_bytes!("../../../registries/774/test_environment.bin"),
     include_bytes!("../../../registries/774/test_instance.bin"),

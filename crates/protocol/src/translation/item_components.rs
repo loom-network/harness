@@ -1,6 +1,6 @@
 mod text;
 
-use super::{Target, inventory, java1219::typed_item, java12111, nbt};
+use super::{Target, inventory, java261, java1219::typed_item, java12111, nbt};
 use crate::packet::{Fields, varint};
 use anyhow::{Result, bail, ensure};
 
@@ -128,8 +128,13 @@ pub(super) fn finish(
 }
 
 fn component_id(id: u8, target: Target) -> u8 {
-    if target >= Target::Java12111 {
+    let id = if target >= Target::Java12111 {
         java12111::component_id(id)
+    } else {
+        id
+    };
+    if target >= Target::Java261 {
+        java261::component_id(id)
     } else {
         id
     }
@@ -193,7 +198,7 @@ fn payload(
                 tooltip(fields, modern, &mut patch.hidden)?;
             }
         }
-        29 | 30 | 52 => inventory::slots(fields, bytes, depth, target)?,
+        29 | 30 | 52 => inventory::nested_slots(fields, bytes, depth, target, legacy == 52)?,
         33 | 34 => text::book(fields, bytes, legacy == 34)?,
         47 => text::profile(fields, bytes, target)?,
         48 => bytes.extend_from_slice(encoded_string(fields)?),

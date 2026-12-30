@@ -33,4 +33,29 @@ function registryChanges(source, target) {
   return total;
 }
 
-module.exports = { matching, registries, registryChanges };
+function ranges(pairs) {
+  const sorted = pairs.toSorted(([a], [b]) => a - b);
+  const spans = [];
+  for (const [source, target] of sorted) {
+    assert.ok(source >= 0 && source <= 65535 && target >= 0 && target <= 65535);
+    const current = spans.at(-1);
+    assert.ok(!current || source > current[1], "Duplicate registry ID");
+    if (current && source === current[1] + 1 && target === current[2] + source - current[0]) {
+      current[1] = source;
+    } else {
+      spans.push([source, source, target]);
+    }
+  }
+  return spans;
+}
+
+function rustRanges(name, spans) {
+  const lines = spans.map(([first, last, target]) => `    (${first}, ${last}, ${target}),`);
+  return `#[rustfmt::skip]\npub(super) const ${name}: &[Range] = &[\n${lines.join("\n")}\n];\n`;
+}
+
+function rustTable(name, pairs) {
+  return rustRanges(name, ranges(pairs));
+}
+
+module.exports = { matching, ranges, registries, registryChanges, rustRanges, rustTable };

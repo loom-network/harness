@@ -4,6 +4,7 @@ const path = require("node:path");
 const { once } = require("node:events");
 const { plain, waitFor, command } = require("./client.cjs");
 const nbt = require("../../../loom/tools/stress/build/node_modules/prismarine-nbt");
+const minecraftData = require("../../../loom/tools/stress/build/node_modules/minecraft-data");
 
 const next = (client, event) =>
   once(client, event, { signal: AbortSignal.timeout(12000) }).then(([packet]) => packet);
@@ -82,10 +83,14 @@ async function nativeDialog(client) {
   return data;
 }
 
-function dialogAction(client, id, payload = Buffer.from([0])) {
+function dialogAction(client, version, id, payload = Buffer.from([0])) {
   const key = Buffer.from(id);
   assert.ok(key.length < 128 && payload.length < 128);
-  client.writeRaw(Buffer.concat([Buffer.from([0x41, key.length]), key,
+  const mappings = minecraftData(version).protocol.play.toServer.types.packet[1][0].type[1].mappings;
+  const entry = Object.entries(mappings).find(([, name]) => name === "custom_click_action");
+  const packetId = Number(entry?.[0]);
+  assert.ok(packetId >= 0 && packetId < 128);
+  client.writeRaw(Buffer.concat([Buffer.from([packetId, key.length]), key,
     Buffer.from([payload.length]), payload]));
 }
 
@@ -96,17 +101,17 @@ async function verifyModern(client, version, count) {
   let reply = waitFor(client, "Bridge submitted: true");
   const payload = Buffer.concat([Buffer.from([10, 1, 0, 7]), Buffer.from("enabled"),
     Buffer.from([1, 0])]);
-  dialogAction(client, id, payload);
+  dialogAction(client, version, id, payload);
   await reply;
-  dialogAction(client, id, payload);
+  dialogAction(client, version, id, payload);
 
   const nextDialog = await nativeDialog(client);
   assert.notEqual(nextDialog.yes.action.id, id);
-  dialogAction(client, id, payload);
+  dialogAction(client, version, id, payload);
   reply = waitFor(client, "Bridge cancelled");
-  dialogAction(client, nextDialog.no.action.id);
+  dialogAction(client, version, nextDialog.no.action.id);
   await reply;
-  dialogAction(client, nextDialog.no.action.id);
+  dialogAction(client, version, nextDialog.no.action.id);
   await command(client, "bridgecounts", `Bridge counts: ${count} submitted, ${count} cancelled`);
   console.log(`${version} native form submitted and cancelled exactly once`);
 }
@@ -139,7 +144,7 @@ async function openMenu(client, command, title) {
 
 async function verifyVirtualMenu(client, version) {
   const { window, contents } = await openMenu(client, "bridgemenu", /Bridge menu/);
-  const key = { "1.21.6": 1411, "1.21.8": 1412, "1.21.9": 1484, "1.21.11": 1501 }[version];
+  const key = minecraftData(version).itemsByName.trial_key.id;
   assert.equal(contents.items[0].itemId, key);
   const reply = waitFor(client, "Bridge menu clicked");
   client.write("window_click", {

@@ -70,6 +70,17 @@ pub(in crate::translation) fn dimension(
     fields: &mut Fields<'_>,
     output: &mut Vec<u8>,
 ) -> Result<()> {
+    dimension_type(fields, output, false)
+}
+
+pub(in crate::translation) fn dimension_with_clock(
+    fields: &mut Fields<'_>,
+    output: &mut Vec<u8>,
+) -> Result<()> {
+    dimension_type(fields, output, true)
+}
+
+fn dimension_type(fields: &mut Fields<'_>, output: &mut Vec<u8>, clock: bool) -> Result<()> {
     begin_compound(fields, output)?;
     let mut realm = b"minecraft:overworld".as_slice();
     let mut attributes = Vec::new();
@@ -101,8 +112,16 @@ pub(in crate::translation) fn dimension(
             tag_string("skybox", "none", output);
             tag_string("cardinal_light", "nether", output);
         }
-        b"minecraft:the_end" => tag_string("skybox", "end", output),
+        b"minecraft:the_end" => {
+            tag_string("skybox", "end", output);
+            if clock {
+                tag_string("default_clock", "minecraft:the_end", output);
+            }
+        }
         _ => {
+            if clock {
+                tag_string("default_clock", "minecraft:overworld", output);
+            }
             header(9, "timelines", output);
             output.extend([8, 0, 0, 0, 3]);
             for entry in [
@@ -114,6 +133,10 @@ pub(in crate::translation) fn dimension(
             }
             tag_string("visual/cloud_color", "#ccffffff", &mut attributes);
         }
+    }
+    if clock {
+        header(1, "has_ender_dragon_fight", output);
+        output.push(u8::from(realm == b"minecraft:the_end"));
     }
     if !attributes.is_empty() {
         header(10, "attributes", output);

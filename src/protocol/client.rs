@@ -17,6 +17,7 @@ impl ClientProtocol {
             772 => Some(Self::Bridged(Target::Java1218)),
             773 => Some(Self::Bridged(Target::Java1219)),
             774 => Some(Self::Bridged(Target::Java12111)),
+            775 => Some(Self::Bridged(Target::Java261)),
             _ => None,
         }
     }
@@ -38,6 +39,7 @@ impl ClientProtocol {
             Self::Bridged(Target::Java1218) => 772,
             Self::Bridged(Target::Java1219) => 773,
             Self::Bridged(Target::Java12111) => 774,
+            Self::Bridged(Target::Java261) => 775,
         }
     }
 
@@ -48,6 +50,7 @@ impl ClientProtocol {
             Self::Bridged(Target::Java1218) => "1.21.7–1.21.8",
             Self::Bridged(Target::Java1219) => "1.21.9–1.21.10",
             Self::Bridged(Target::Java12111) => "1.21.11",
+            Self::Bridged(Target::Java261) => "26.1–26.1.2",
         }
     }
 
@@ -112,7 +115,7 @@ impl ClientLink {
             return self.inner.send(frame).await;
         };
         if matches!(self.phase, Phase::Configuration) && frame == [3] {
-            for registry in translation::supplemental_registries() {
+            for registry in translation::supplemental_registries(target) {
                 self.send_front(registry, target).await?;
             }
             for registry in target.additional_registries() {
@@ -174,7 +177,8 @@ impl ClientLink {
             let ClientProtocol::Bridged(target) = self.protocol else {
                 return Ok(ClientPacket::Game(frame));
             };
-            let Some(frame) = target.read_front(self.phase, frame)? else {
+            let Some(frame) = target.read_front(self.phase, frame, self.entities.sneaking())?
+            else {
                 continue;
             };
             let (packet, body) = translation::identify(self.phase, Flow::Serverbound, &frame)?;
