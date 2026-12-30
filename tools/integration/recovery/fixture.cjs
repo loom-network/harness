@@ -3,11 +3,13 @@ const fs = require("node:fs");
 const path = require("node:path");
 const { spawn } = require("node:child_process");
 const { once } = require("node:events");
+const { randomBytes } = require("node:crypto");
 const { prepare, start, stop } = require("../fixture.cjs");
 const { delay } = require("../client.cjs");
 
 const host = "127.0.0.1";
 const proxyPort = 25630;
+const adminPort = 25635;
 const names = ["hub", "survival"];
 
 function request(server, route, body) {
@@ -58,22 +60,36 @@ async function crash(child) {
   await closed;
 }
 
-async function serveProxy(file) {
-  const proxy = spawn(process.env.HARNESS_TEST_EXE || "target/debug/harness.exe", [file], {
+async function serveHarness(args, banner, env = process.env) {
+  const proxy = spawn(process.env.HARNESS_TEST_EXE || "target/debug/harness.exe", args, {
+    env,
     stdio: ["ignore", "ignore", "pipe"],
   });
   let log = "";
   proxy.stderr.setEncoding("utf8").on("data", (data) => { log += data; });
   try {
-    await waitForState("Harness listener", () => {
+    await waitForState(banner, () => {
       assert.ok(!exited(proxy), log);
-      return log.includes("Harness listening");
+      return log.includes(banner);
     });
     return proxy;
   } catch (error) {
     await crash(proxy);
     throw error;
   }
+}
+
+function serveProxy(file, env) {
+  return serveHarness([file], "Harness listening", env);
+}
+
+async function history(player, port, env) {
+  const response = await fetch(`http://${host}:${port}/history/${player}`, {
+    headers: { Authorization: "Bearer " + env.HARNESS_ADMIN_TOKEN },
+    signal: AbortSignal.timeout(5000),
+  });
+  assert.equal(response.status, 200);
+  return response.json();
 }
 
 async function consoleCommand(server, line) {
@@ -109,6 +125,7 @@ function createFixture() {
   }
   const config = [
     `listen = "${host}:${proxyPort}"`,
+    `admin_listen = "${host}:${adminPort}"`,
     "offline_fixture = true",
     'lobby = "hub"',
     "[hosts]",
@@ -124,8 +141,9 @@ function createFixture() {
   }
   const file = path.join(root, "harness.toml");
   fs.writeFileSync(file, config.join("\n"));
-  return { file, state, servers, journal: file.replace(/\.toml$/, ".handoffs") };
+  const env = { ...process.env, HARNESS_ADMIN_TOKEN: randomBytes(32).toString("hex") };
+  return { file, root, state, servers, env, journal: file.replace(/\.toml$/, ".handoffs") };
 }
 
-module.exports = { crash, consoleCommand, createFixture, delay, host, names, proxyPort, ready, request,
-  serveProxy, start, status, stop, waitForState };
+module.exports = { adminPort, crash, consoleCommand, createFixture, delay, history, host, names,
+  proxyPort, ready, request, serveHarness, serveProxy, start, status, stop, waitForState };

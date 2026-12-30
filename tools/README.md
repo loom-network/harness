@@ -80,12 +80,18 @@ For shared player state, build the Fabric addon and start a fresh fixture with `
 
 Build the current Harness executable, prepare Loom's patched runtime with
 `:engine-patches:prepareLocalRuntime`, and build the shared player-state provider.
-Run `node tools/integration/recovery.cjs` with ports 25630–25632,
+Run `node tools/integration/recovery.cjs` with ports 25630–25632, 25635,
 25641–25642, and 25651–25652 free. The runner starts isolated servers and
 shares player checkpoints inside its temporary fixture. It pauses specific
 control responses and the client configuration acknowledgement to stop
 processes at known points in a transfer. It checks the resolved server, the
-player's items and experience, active ownership, and reservations.
+player's items, equipment, item components and experience, active ownership,
+and reservations. The login trace links back to the interrupted handoff.
+
+Set `HARNESS_RECOVERY_CLUSTER=1` to run the replacement-proxy cases with
+ports 25633–25634 and 25636 also free. The second proxy first rejects a duplicate
+connection, then admits the returning player after the old lease expires.
+The committed case also restarts the coordinator using its saved ledger.
 
 ## Benchmark
 
