@@ -12,6 +12,12 @@ address.
 | `127.0.0.1:25800` | EU | US |
 | `127.0.0.1:25801` | US | EU |
 
+For a persistent operator installation, use [`Install-Regional.ps1`](../../tools/deploy/Install-Regional.ps1)
+with built Harness and Loom artifacts. It installs a self-contained cluster
+directory with online login, persistent worlds and PostgreSQL state, and
+`Start.cmd`, `Start.ps1` and `Stop.ps1`. The installed scripts run independently
+of these example fixtures.
+
 ```mermaid
 flowchart LR
     euEntry["25800 · EU preferred"] --> eu["EU gateway, proxy and coordinator"]
