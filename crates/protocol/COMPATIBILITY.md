@@ -65,12 +65,23 @@ snapshot after Loom resolves the action. Chat packet tests cover preservation
 of signed fields through 26.4.1. Live signed-chat qualification and creative
 inventory qualification remain open.
 
+Starting with 26.3, decorated-pot components sent in inventory stacks and
+advancement icons use optional item templates for each side. The bridge
+preserves the original side order and remaps each pottery item. Vanilla
+26.4.1 loaded the Adventure advancement tree and rendered a decorated pot
+in its inventory after the conversion was added.
+
 For manual vanilla checks, run `node tools/integration/protocol-vanilla.cjs 777 778 779`
 and connect to `127.0.0.1:25630`. The fixture creates two disposable Loom worlds
 and installs the dialog test addon. Set `LOOM_STRESS_JAVA` to the Java 21 or
 newer executable if your `PATH` points to an older runtime. `HARNESS_TEST_LOOM_JAR` and
 `HARNESS_TEST_LOOM_RUNTIME` can point to a matching mod and patched runtime
 when testing a specific Loom build.
+
+Add `--online` to the vanilla fixture command to exercise Mojang login from
+a signed-in client. Check public chat and a backend command with a signed
+message argument before and after a switch. The regular packet fixture uses
+offline identities for repeatability.
 
 Run `node tools/protocol/report-release-coverage.cjs` from the repository
 root to compare adjacent packet schemas and registries. The current schema

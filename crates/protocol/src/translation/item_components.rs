@@ -1,3 +1,4 @@
+mod decorations;
 mod text;
 
 use super::{Target, inventory, java261, java1219::typed_item, java12111, nbt};
@@ -222,13 +223,8 @@ fn payload(
         33 | 34 => text::book(fields, bytes, legacy == 34)?,
         47 => text::profile(fields, bytes, target)?,
         48 => bytes.extend_from_slice(encoded_string(fields)?),
-        51 => {
-            let count = bounded_count(fields)?;
-            varint(count, bytes);
-            for _ in 0..count {
-                inventory::item_id(fields, bytes, target)?;
-            }
-        }
+        49 => decorations::banner(fields, bytes)?,
+        51 => decorations::pot(fields, bytes, target)?,
         53 => {
             let count = bounded_count(fields)?;
             varint(count, bytes);
