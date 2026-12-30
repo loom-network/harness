@@ -2,6 +2,7 @@ import { Addon, Arg, Command, Run, type CommandCtx, type EventCtx } from "harnes
 import { panel, type Action } from "./navigation";
 import { items, recordVisit } from "./collection";
 import { forms } from "./forms";
+import { openDialog } from "./dialogs";
 import { gallery } from "./gallery";
 import { clear, hud, scene } from "./scene";
 import { network } from "./network";
@@ -38,6 +39,7 @@ function text(ctx: EventCtx) {
 const pages = {
   items: (ctx: EventCtx) => items(ctx, home),
   forms: (ctx: EventCtx) => forms(ctx, home),
+  dialogs: openDialog,
   maps: (ctx: EventCtx) => gallery(ctx, home),
   network: (ctx: EventCtx) => network(ctx, home),
   world: (ctx: EventCtx) => world(ctx, home),
@@ -58,6 +60,7 @@ function home(ctx: EventCtx) {
     ["network", "compass", pages.network],
     ["world", "grass_block", pages.world],
     ["clear", "milk_bucket", clear],
+    ["dialogs", "lectern", pages.dialogs],
   ]);
 }
 

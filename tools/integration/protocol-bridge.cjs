@@ -10,6 +10,7 @@ const {
 } = require("./recovery/fixture.cjs");
 const { relay } = require("./recovery/relay.cjs");
 const { install, verifyModern, verifyLegacy, verifyVirtualMenu } = require("./protocol-dialog.cjs");
+const { installShowcase, verifyNativeShowcase, verifyLegacyShowcase } = require("./showcase-dialog.cjs");
 
 function connectModern(version, options = {}) {
   const reportsPlayerLoaded = !["1.21.2", "1.21.3"].includes(version);
@@ -77,6 +78,7 @@ async function modern(version, expectedCallbacks) {
     console.log(`${version} entered both 1.21.1 Loom worlds and received their command trees`);
     await verifyModern(client, version, expectedCallbacks);
     await verifyVirtualMenu(client, version);
+    await verifyNativeShowcase(client, version);
   } finally {
     client.end();
   }
@@ -90,6 +92,7 @@ async function legacy(version) {
     console.log(`${version} connected and switched through the same listener`);
     await verifyLegacy(client, version);
     if (version !== "1.21.1") await verifyVirtualMenu(client, version);
+    await verifyLegacyShowcase(client, version);
   } finally {
     client.end();
   }
@@ -98,6 +101,7 @@ async function legacy(version) {
 async function run() {
   const fixture = createFixture();
   install(fixture.root);
+  installShowcase(fixture.root);
   const config = fs.readFileSync(fixture.file, "utf8");
   fs.writeFileSync(fixture.file, "experimental_protocols = [768, 769, 770, 771, 772, 773, 774, 775, 776]\n" + config);
   const relays = [];

@@ -116,8 +116,8 @@ async function verifyModern(client, version, count, label = version) {
   console.log(`${label} native form submitted and cancelled exactly once`);
 }
 
-async function openMenu(client, command, title) {
-  const slots = new Promise((resolve, reject) => {
+function waitForMenu(client, title) {
+  return new Promise((resolve, reject) => {
     let window;
     const timeout = setTimeout(() => finish(new Error("Missing legacy dialog menu")), 12000);
     function finish(error, packet) {
@@ -135,46 +135,47 @@ async function openMenu(client, command, title) {
     }
     client.on("open_window", opened);
     client.on("window_items", contents);
+  }).then(({ window, contents }) => {
+    assert.match(plain(window.windowTitle), title);
+    return { window, contents };
   });
-  client.write("chat_command", { command });
-  const { window, contents } = await slots;
-  assert.match(plain(window.windowTitle), title);
-  return { window, contents };
 }
 
 const fullItemClicks = new Set(["1.21.1", "1.21.2", "1.21.3", "1.21.4"]);
 
-async function verifyVirtualMenu(client, version, key = minecraftData(version).itemsByName.trial_key.id) {
-  const { window, contents } = await openMenu(client, "bridgemenu", /Bridge menu/);
-  assert.equal(contents.items[0].itemId, key);
-  const reply = waitFor(client, "Bridge menu clicked");
+function clickSlot(client, version, { window, contents }, slot) {
   client.write("window_click", {
     windowId: window.windowId,
     stateId: contents.stateId,
-    slot: 0,
+    slot,
     mouseButton: 0,
     mode: 0,
     changedSlots: [],
     ...(fullItemClicks.has(version) ? { cursorItem: { itemCount: 0 } } : {}),
   });
+}
+
+async function verifyVirtualMenu(client, version, key = minecraftData(version).itemsByName.trial_key.id) {
+  const menu = waitForMenu(client, /Bridge menu/);
+  client.write("chat_command", { command: "bridgemenu" });
+  const grid = await menu;
+  assert.equal(grid.contents.items[0].itemId, key);
+  const reply = waitFor(client, "Bridge menu clicked");
+  clickSlot(client, version, grid, 0);
   await reply;
   console.log(`${version} clicked a Harness menu with the correct item registry ID`);
 }
 
 async function verifyLegacy(client, version) {
-  const { window, contents } = await openMenu(client, "bridgedialog", /Enabled/);
+  const menu = waitForMenu(client, /Enabled/);
+  client.write("chat_command", { command: "bridgedialog" });
+  const grid = await menu;
   const reply = waitFor(client, "Bridge submitted: true");
-  client.write("window_click", {
-    windowId: window.windowId,
-    stateId: contents.stateId,
-    slot: 0,
-    mouseButton: 0,
-    mode: 0,
-    changedSlots: [],
-    ...(fullItemClicks.has(version) ? { cursorItem: { itemCount: 0 } } : {}),
-  });
+  clickSlot(client, version, grid, 0);
   await reply;
   console.log(`${version} used the existing form menu`);
 }
 
-module.exports = { install, verifyModern, verifyLegacy, verifyVirtualMenu };
+module.exports = {
+  install, verifyModern, verifyLegacy, verifyVirtualMenu, dialogAction, waitForMenu, clickSlot,
+};

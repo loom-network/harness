@@ -57,6 +57,10 @@ delivery, switching, native dialog submission and cancellation, virtual menu
 clicks, and the 1.21.1 form menu. A vanilla 1.21.6 client also rendered both
 worlds, completed `/server`, delivered one submit and one cancel callback,
 and clicked a Harness menu button.
+The same suite opens the Showcase dialog from its gallery button and from
+`/showcase dialogs`. It submits the toggle, exhibit choice, brightness and
+caption through the native screen and through the fallback menus and chat.
+It checks cancellation and the return to the gallery.
 
 Run `node tools/integration/protocol-inventory.cjs` to test backend inventory
 and chat. Clients from 1.21.1, 1.21.3–1.21.6, 1.21.11, and 26.1.2 moved a
@@ -79,7 +83,7 @@ in its inventory after the conversion was added.
 
 For manual vanilla checks, run `node tools/integration/protocol-vanilla.cjs 777 778 779`
 and connect to `127.0.0.1:25630`. The fixture creates two disposable Loom worlds
-and installs the dialog test addon. Set `LOOM_STRESS_JAVA` to the Java 21 or
+and installs the Showcase and dialog test addons. Set `LOOM_STRESS_JAVA` to the Java 21 or
 newer executable if your `PATH` points to an older runtime. `HARNESS_TEST_LOOM_JAR` and
 `HARNESS_TEST_LOOM_RUNTIME` can point to a matching mod and patched runtime
 when testing a specific Loom build.

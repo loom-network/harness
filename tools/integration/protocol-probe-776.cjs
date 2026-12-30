@@ -5,6 +5,7 @@ const minecraftData = require("../../../loom/tools/stress/build/node_modules/min
 const { connectModern, entered } = require("./protocol-bridge.cjs");
 const { host, proxyPort } = require("./recovery/fixture.cjs");
 const { verifyModern, verifyVirtualMenu } = require("./protocol-dialog.cjs");
+const { verifyNativeShowcase } = require("./showcase-dialog.cjs");
 
 const version = "26.1.2";
 const protocol = 776;
@@ -48,6 +49,7 @@ async function run() {
     await verifyModern(client, version, expectedCallbacks, label);
     // ViaVersion's 26.2 item registry orders the trial key at 1533.
     await verifyVirtualMenu(client, label, 1533);
+    await verifyNativeShowcase(client, version, label);
   } finally {
     client.end();
   }

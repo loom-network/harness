@@ -4,6 +4,7 @@ const path = require("node:path");
 
 const { delay } = require("./client.cjs");
 const { install } = require("./protocol-dialog.cjs");
+const { installShowcase } = require("./showcase-dialog.cjs");
 const { crash, createFixture, host, proxyPort, ready, serveProxy, start, stop } =
   require("./recovery/fixture.cjs");
 const { relay } = require("./recovery/relay.cjs");
@@ -19,6 +20,7 @@ async function run() {
     "Pass the experimental Java protocol IDs to enable");
   const fixture = createFixture({ port });
   install(fixture.root);
+  installShowcase(fixture.root);
   let config = fs.readFileSync(fixture.file, "utf8");
   if (online) config = config.replace("offline_fixture = true", "offline_fixture = false");
   fs.writeFileSync(fixture.file, `experimental_protocols = [${protocols.join(", ")}]\n` + config);

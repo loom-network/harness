@@ -1,6 +1,7 @@
 import { EventHandler, Events, Listener, type EventCtx, type Form } from "harness";
 import { panel, type Action } from "./navigation";
 import { sign } from "./collection";
+import { previewDialogId } from "./dialogs";
 
 function open(ctx: EventCtx, id: string, fields: Form["fields"]) {
   ctx.ui.form({
@@ -101,14 +102,16 @@ export function forms(ctx: EventCtx, back: Action) {
 class Forms {
   @EventHandler(Events.FormSubmit)
   async submit(ctx: EventCtx) {
-    const values = ctx.interaction?.submission?.values;
-    if (!values) return;
+    const submission = ctx.interaction?.submission;
+    if (!submission || submission.id === previewDialogId) return;
+    const { values } = submission;
     if (typeof values.signature === "string") await sign(ctx, values.signature);
     ctx.notify("success", "form.saved", { values: Object.values(values).join(" · ") });
   }
 
   @EventHandler(Events.FormCancel)
   cancel(ctx: EventCtx) {
-    ctx.notify("info", "form.cancelled");
+    const submission = ctx.interaction?.submission;
+    if (submission && submission.id !== previewDialogId) ctx.notify("info", "form.cancelled");
   }
 }
