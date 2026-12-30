@@ -9,7 +9,7 @@ pub(super) fn fill_missing(payload: &[u8], target: Target) -> Result<Option<Vec<
     static JAVA262: OnceLock<Vec<u8>> = OnceLock::new();
     static JAVA264: OnceLock<Vec<u8>> = OnceLock::new();
     let defaults = if target >= Target::Java264 {
-        JAVA264.get_or_init(|| placeholders(&["lava_chicken", "tears", "bounce"], true))
+        JAVA264.get_or_init(|| placeholders(&["lava_chicken", "tears", "bounce", "flurry"], true))
     } else if target >= Target::Java262 {
         JAVA262.get_or_init(|| placeholders(&["lava_chicken", "tears", "bounce"], false))
     } else {
