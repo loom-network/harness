@@ -182,11 +182,15 @@ async fn monitor(mut receiver: watch::Receiver<Network>) {
                 interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
                 loop {
                     interval.tick().await;
-                    if network.config.servers[&id].on_demand.is_some() {
-                        network.instances.reap(&id);
+                    let health = network.health(&id).await.ok();
+                    if let Some(health) = &health {
+                        network.record(health.clone());
                     }
-                    if let Ok(health) = network.health(&id).await {
-                        network.record(health);
+                    if network.config.servers[&id].on_demand.is_some() {
+                        network
+                            .instances
+                            .observe(&network, &id, health.as_ref())
+                            .await;
                     }
                 }
             });

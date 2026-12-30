@@ -1,7 +1,8 @@
 mod process;
+mod retirement;
 
 use super::backend::Player;
-use super::control::Network;
+use super::control::{Health, Network};
 use crate::operations::telemetry::Trace;
 use anyhow::Result;
 use process::Process;
@@ -22,7 +23,7 @@ impl Instances {
         self.0.lock().unwrap().entry(id.into()).or_default().clone()
     }
 
-    pub(super) fn reap(&self, id: &str) {
+    pub(super) async fn observe(&self, network: &Network, id: &str, health: Option<&Health>) {
         let slot = self.0.lock().unwrap().get(id).cloned();
         if let Some(slot) = slot
             && let Ok(mut process) = slot.try_lock()
@@ -31,6 +32,13 @@ impl Instances {
                 Ok(Some(status)) => eprintln!("Managed Loom server {id} exited: {status}"),
                 Err(error) => eprintln!("Managed Loom server {id}: {error:#}"),
                 Ok(None) => {}
+            }
+            if let Some(idle) = network.config.servers[id]
+                .on_demand
+                .as_ref()
+                .and_then(|settings| settings.idle_timeout())
+            {
+                retirement::tick(network, &mut process, id, health, idle).await;
             }
         }
     }
@@ -54,6 +62,15 @@ enum Wake {
 }
 
 impl Network {
+    pub(crate) fn startup_window(&self, target: &str) -> std::time::Duration {
+        self.direct_targets(target)
+            .iter()
+            .filter_map(|id| self.config.servers[id].on_demand.as_ref())
+            .map(crate::config::ManagedServer::startup_timeout)
+            .max()
+            .unwrap_or_default()
+    }
+
     pub(crate) fn can_wake(&self, target: &str, player: Uuid, current: Option<&str>) -> bool {
         self.direct_targets(target)
             .iter()

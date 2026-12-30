@@ -12,6 +12,8 @@ pub struct ManagedServer {
     pub directory: PathBuf,
     #[serde(default = "startup_seconds")]
     pub startup_seconds: u64,
+    #[serde(default = "idle_seconds")]
+    pub idle_seconds: u64,
 }
 
 impl ManagedServer {
@@ -43,8 +45,16 @@ impl ManagedServer {
     pub(crate) fn startup_timeout(&self) -> Duration {
         Duration::from_secs(self.startup_seconds)
     }
+
+    pub(crate) fn idle_timeout(&self) -> Option<Duration> {
+        (self.idle_seconds != 0).then(|| Duration::from_secs(self.idle_seconds))
+    }
 }
 
 fn startup_seconds() -> u64 {
     90
+}
+
+fn idle_seconds() -> u64 {
+    300
 }

@@ -35,6 +35,9 @@ impl Session {
     }
 
     pub(super) async fn switch(&mut self, target: &str, fallback: bool) -> Result<()> {
+        if !fallback {
+            self.waiting = None;
+        }
         self.switch_to(target, fallback, None).await
     }
 
@@ -54,6 +57,17 @@ impl Session {
                 .await;
         }
         let target = output.route.as_deref().unwrap_or(target);
+        self.switch_ready(target, fallback, boot, !fallback && boot.is_none())
+            .await
+    }
+
+    pub(super) async fn switch_ready(
+        &mut self,
+        target: &str,
+        fallback: bool,
+        boot: Option<uuid::Uuid>,
+        can_wait: bool,
+    ) -> Result<()> {
         if self.network.sample(target).is_none()
             && self.network.config.servers.contains_key(target)
             && let Ok(fresh) = self.network.health(target).await
@@ -78,7 +92,8 @@ impl Session {
             Err(error) => {
                 trace.finish(false, &error.to_string());
                 self.transfer_failed(target, &error.to_string()).await?;
-                if error.is::<crate::routing::instances::Warming>() {
+                if can_wait && error.is::<crate::routing::instances::Warming>() {
+                    self.wait_for_route(target);
                     self.notify(Tone::Progress, "travel.warming", &[("server", target)])
                         .await
                 } else if fallback {
@@ -222,6 +237,7 @@ impl Session {
             self.recover_on_reconnect = false;
             self.player.previous_server = Some(previous);
             self.backend_tree = None;
+            self.waiting = None;
             self.suggestions.clear();
             self.last_move = Instant::now();
             Ok::<_, anyhow::Error>(())

@@ -9,6 +9,7 @@ mod packs;
 mod session;
 mod suggestions;
 mod ui;
+mod waiting;
 mod world;
 use crate::{
     operations::telemetry,
@@ -212,6 +213,7 @@ impl Proxy {
             backend,
             last_move: Instant::now(),
             recover_on_reconnect: false,
+            waiting: None,
             backend_tree: None,
             suggestions: Default::default(),
             ui: Default::default(),

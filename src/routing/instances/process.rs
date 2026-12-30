@@ -4,6 +4,7 @@ use std::fs::{File, OpenOptions, TryLockError};
 use std::process::{ExitStatus, Stdio};
 use std::time::{Duration, Instant};
 use tokio::process::{Child, Command};
+use uuid::Uuid;
 
 #[derive(Default)]
 pub(super) struct Process {
@@ -11,6 +12,8 @@ pub(super) struct Process {
     launched: Option<Instant>,
     retry_at: Option<Instant>,
     _lease: Option<File>,
+    launch: Option<Uuid>,
+    idle: super::retirement::Idle,
 }
 
 impl Process {
@@ -38,6 +41,10 @@ impl Process {
         self.child.is_none() && self.retry_at.is_none_or(|retry| Instant::now() >= retry)
     }
 
+    pub(super) fn retirement(&mut self) -> Option<(Uuid, &mut super::retirement::Idle)> {
+        self.launch.map(|launch| (launch, &mut self.idle))
+    }
+
     pub(super) fn lease(settings: &ManagedServer) -> Result<Option<File>> {
         let lease = OpenOptions::new()
             .read(true)
@@ -54,10 +61,12 @@ impl Process {
     }
 
     pub(super) fn launch(&mut self, settings: &ManagedServer, lease: File) -> Result<()> {
+        let launch = Uuid::new_v4();
         let child = Command::new(&settings.executable)
             .args(&settings.arguments)
+            .env("HARNESS_MANAGED_INSTANCE", launch.to_string())
             .current_dir(&settings.directory)
-            .stdin(Stdio::piped())
+            .stdin(Stdio::null())
             .stdout(Stdio::inherit())
             .stderr(Stdio::inherit())
             .spawn();
@@ -66,6 +75,7 @@ impl Process {
                 let now = Instant::now();
                 self.child = Some(child);
                 self.launched = Some(now);
+                self.launch = Some(launch);
                 self._lease = Some(lease);
                 self.retry_at = None;
                 Ok(())

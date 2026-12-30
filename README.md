@@ -52,7 +52,7 @@ Connect to the proxy on port 25565. For local testing only, offline_fixture = tr
 
 ### On-demand Loom startup
 
-Give each instance its own prepared Loom directory, world, ports and control credentials. Add `on_demand` to its server entry and leave the instance stopped. Harness starts one eligible instance when a player requests a cold route or the route runs out of ready capacity. A route can still use its configured fallbacks during startup. The instance becomes eligible as soon as Loom reports readiness through its authenticated control endpoint. An in-game switch keeps the player on their current server while the destination starts.
+Give each instance its own prepared Loom directory, world, ports and control credentials. Add `on_demand` to its server entry and leave the instance stopped. Harness starts one eligible instance when a player requests a cold route or the route runs out of ready capacity. A route can still use its configured fallbacks during startup. The instance becomes eligible as soon as Loom reports readiness through its authenticated control endpoint. An in-game switch keeps the player on their current server and completes automatically once the destination can accept them. A player who needs to log in directly to a cold route can reconnect once it starts.
 
 ```toml
 [servers.survival.on_demand]
@@ -60,9 +60,12 @@ executable = "java"
 arguments = ["-Xmx4G", "-jar", "loom-1.21.1.jar", "nogui"]
 directory = "servers/survival"
 startup_seconds = 90
+idle_seconds = 300
 ```
 
 Paths in the launcher settings are relative to `harness.toml`, and the arguments run in the instance directory. A bare executable name uses `PATH`. Launch definitions for running managed instances require a Harness restart to change. The launcher passes arguments directly and keeps Loom's output visible in the Harness terminal.
+
+With a Loom build that supports instance retirement, Harness asks the server to save and shut down after the configured idle period. Loom checks its current boot, launch identity, players and reservations together before accepting. Set `idle_seconds = 0` to keep a managed instance running. A manually started backend stays under the operator’s control.
 
 ## Maintenance and recovery
 

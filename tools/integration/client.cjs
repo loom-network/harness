@@ -16,8 +16,8 @@ const options = {
 };
 const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
-function connect(username, fakeHost, port = options.port, quiet = false) {
-  const client = mc.createClient({ ...options, username, fakeHost, port });
+function connect(username, fakeHost, port = options.port, quiet = false, overrides = {}) {
+  const client = mc.createClient({ ...options, username, fakeHost, port, ...overrides });
   client.on('error', (error) => console.error(username, error.message));
   if (!quiet) client.on('end', (reason) => console.log(username, 'closed', reason));
   client.on('disconnect', (packet) => console.log(username, 'disconnect', packet.reason));
@@ -53,7 +53,7 @@ function plain(value) {
   return plain(value.value);
 }
 
-function waitFor(client, message) {
+function waitFor(client, message, milliseconds = 15000) {
   return new Promise((resolve, reject) => {
     function finish(error) {
       clearTimeout(timer);
@@ -69,7 +69,7 @@ function waitFor(client, message) {
     function closed() {
       finish(new Error('Connection closed while waiting for ' + message));
     }
-    const timer = setTimeout(() => finish(new Error('Timed out waiting for ' + message)), 15000);
+    const timer = setTimeout(() => finish(new Error('Timed out waiting for ' + message)), milliseconds);
     client.on('system_chat', receive);
     client.on('action_bar', receive);
     client.on('end', closed);
