@@ -26,7 +26,7 @@ pub(super) fn publish(phase: Phase, frame: &[u8]) -> Result<Vec<u8>> {
     Ok(with_id(id, payload))
 }
 
-pub(super) fn read(phase: Phase, frame: Vec<u8>) -> Result<Option<Vec<u8>>> {
+pub(super) fn read(phase: Phase, frame: Vec<u8>) -> Result<Vec<u8>> {
     let (packet, payload) = TABLES.identify(phase, Flow::Serverbound, &frame)?;
     let id = match (packet.encoding, packet.name) {
         (Encoding::Same(id), _) | (Encoding::Rewrite(id), "window_click") => id,
@@ -35,7 +35,7 @@ pub(super) fn read(phase: Phase, frame: Vec<u8>) -> Result<Option<Vec<u8>>> {
             packet.name
         ),
     };
-    Ok(Some(with_id(id, payload)))
+    Ok(with_id(id, payload))
 }
 
 fn with_id(id: u8, payload: &[u8]) -> Vec<u8> {

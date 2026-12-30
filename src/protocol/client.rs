@@ -13,6 +13,7 @@ pub(crate) enum ClientProtocol {
 impl ClientProtocol {
     pub(crate) fn experimental(version: usize) -> Option<Self> {
         match version {
+            768 => Some(Self::Bridged(Target::Java1213)),
             769 => Some(Self::Bridged(Target::Java1214)),
             770 => Some(Self::Bridged(Target::Java1215)),
             771 => Some(Self::Bridged(Target::Java1216)),
@@ -41,6 +42,7 @@ impl ClientProtocol {
     pub(crate) fn version(self) -> u32 {
         match self {
             Self::Java1211 => 767,
+            Self::Bridged(Target::Java1213) => 768,
             Self::Bridged(Target::Java1214) => 769,
             Self::Bridged(Target::Java1215) => 770,
             Self::Bridged(Target::Java1216) => 771,
@@ -58,6 +60,7 @@ impl ClientProtocol {
     pub(crate) fn name(self) -> &'static str {
         match self {
             Self::Java1211 => "1.21.1",
+            Self::Bridged(Target::Java1213) => "1.21.2–1.21.3",
             Self::Bridged(Target::Java1214) => "1.21.4",
             Self::Bridged(Target::Java1215) => "1.21.5",
             Self::Bridged(Target::Java1216) => "1.21.6",
@@ -197,6 +200,9 @@ impl ClientLink {
             let ClientProtocol::Bridged(target) = self.protocol else {
                 return Ok(ClientPacket::Game(frame));
             };
+            if let Some(packet) = target.read_legacy_packet(self.phase, &frame)? {
+                return Ok(ClientPacket::Game(packet));
+            }
             let Some(frame) = target.read_front(self.phase, frame, self.entities.sneaking())?
             else {
                 continue;

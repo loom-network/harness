@@ -142,6 +142,8 @@ async function openMenu(client, command, title) {
   return { window, contents };
 }
 
+const fullItemClicks = new Set(["1.21.1", "1.21.2", "1.21.3", "1.21.4"]);
+
 async function verifyVirtualMenu(client, version, key = minecraftData(version).itemsByName.trial_key.id) {
   const { window, contents } = await openMenu(client, "bridgemenu", /Bridge menu/);
   assert.equal(contents.items[0].itemId, key);
@@ -153,7 +155,7 @@ async function verifyVirtualMenu(client, version, key = minecraftData(version).i
     mouseButton: 0,
     mode: 0,
     changedSlots: [],
-    ...(version === "1.21.4" ? { cursorItem: { itemCount: 0 } } : {}),
+    ...(fullItemClicks.has(version) ? { cursorItem: { itemCount: 0 } } : {}),
   });
   await reply;
   console.log(`${version} clicked a Harness menu with the correct item registry ID`);
@@ -169,7 +171,7 @@ async function verifyLegacy(client, version) {
     mouseButton: 0,
     mode: 0,
     changedSlots: [],
-    ...(["1.21.1", "1.21.4"].includes(version) ? { cursorItem: { itemCount: 0 } } : {}),
+    ...(fullItemClicks.has(version) ? { cursorItem: { itemCount: 0 } } : {}),
   });
   await reply;
   console.log(`${version} used the existing form menu`);

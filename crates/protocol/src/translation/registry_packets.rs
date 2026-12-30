@@ -191,7 +191,7 @@ pub(super) fn rewrite(payload: &[u8], target: Target) -> Result<Option<Vec<u8>>>
         "minecraft:dimension_type" if target >= Target::Java12111 => {
             java12111::environment::dimension
         }
-        "minecraft:worldgen/biome" => registry_nbt::biome,
+        "minecraft:worldgen/biome" if target >= Target::Java1214 => registry_nbt::biome,
         "minecraft:enchantment" => registry_nbt::enchantment,
         _ => return Ok(None),
     };

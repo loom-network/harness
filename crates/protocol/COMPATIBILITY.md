@@ -17,13 +17,13 @@ callback. Generated packet IDs and registry maps are inputs to those
 checks.
 
 Protocol 767 is enabled by default. A local fixture can opt into
-`experimental_protocols = [769, 770, 771, 772, 773, 774, 775, 776, 777, 778, 779]`
-for 1.21.4 through 26.4.1. Protocol 768 (1.21.2 and 1.21.3) is still in
-development.
+`experimental_protocols = [768, 769, 770, 771, 772, 773, 774, 775, 776, 777, 778, 779]`
+for 1.21.2 through 26.4.1.
 
-Vanilla 1.21.4 and 1.21.5 rendered both Loom worlds and completed
+Vanilla 1.21.3, 1.21.4, and 1.21.5 rendered both Loom worlds and completed
 `/server survival`. Their packet probes used the fallback form and clicked
-a Harness menu with the destination item registry ID.
+a Harness menu with the destination item registry ID. Versions 1.21.2 and
+1.21.3 share protocol 768.
 
 Protocol 772 shares the 771 packet layouts and remaps shifted item and sound
 IDs. Protocol 773 adds its own packet IDs, packed velocity, spawn dimensions,

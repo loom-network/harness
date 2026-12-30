@@ -1,6 +1,8 @@
 mod clientbound;
 mod java12111_clientbound;
 mod java12111_serverbound;
+mod java1213_clientbound;
+mod java1213_serverbound;
 mod java1214_clientbound;
 mod java1214_serverbound;
 mod java1215_clientbound;
@@ -37,6 +39,7 @@ pub enum Registry {
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Target {
+    Java1213,
     Java1214,
     Java1215,
     #[default]
@@ -104,6 +107,8 @@ impl Target {
     pub fn registry_id(self, registry: Registry, flow: Flow, id: usize) -> Option<usize> {
         if self <= Self::Java1215 {
             let table = match (self, flow) {
+                (Self::Java1213, Flow::Clientbound) => ranges!(java1213_clientbound, registry),
+                (Self::Java1213, Flow::Serverbound) => ranges!(java1213_serverbound, registry),
                 (Self::Java1214, Flow::Clientbound) => ranges!(java1214_clientbound, registry),
                 (Self::Java1214, Flow::Serverbound) => ranges!(java1214_serverbound, registry),
                 (_, Flow::Clientbound) => ranges!(java1215_clientbound, registry),

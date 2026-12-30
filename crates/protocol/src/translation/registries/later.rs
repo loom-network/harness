@@ -1,6 +1,6 @@
 use super::{
     Flow, Registry, Target, java262_clientbound as to, java262_serverbound as from,
-    java1214_clientbound, map,
+    java1213_clientbound, java1214_clientbound, map,
 };
 use super::{java263_clientbound as to263, java263_serverbound as from263};
 use super::{java264_clientbound as to264, java264_serverbound as from264};
@@ -96,7 +96,7 @@ impl Target {
     }
 
     pub(in crate::translation) fn modern_argument(self, id: usize) -> Option<usize> {
-        if self == Self::Java1214 {
+        if self <= Self::Java1214 {
             return match id {
                 0..=16 => Some(id),
                 18..=47 => Some(id - 1),
@@ -126,8 +126,11 @@ impl Target {
     }
 
     pub(in crate::translation) fn legacy_component(self, id: usize) -> Option<usize> {
-        (self == Self::Java1214)
-            .then(|| map(java1214_clientbound::LEGACY_COMPONENTS, id))
-            .flatten()
+        let table = match self {
+            Self::Java1213 => java1213_clientbound::LEGACY_COMPONENTS,
+            Self::Java1214 => java1214_clientbound::LEGACY_COMPONENTS,
+            _ => return None,
+        };
+        map(table, id)
     }
 }

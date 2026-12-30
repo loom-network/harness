@@ -34,10 +34,12 @@ function edge(source, target, prefix = "", layout = registries, aliases = {}) {
 
 edge(backend, client);
 
-const java1214 = schema(releases.find(release => release.protocol === 769));
-edge(backend, java1214, "java1214_", registries, {
-  ENTITIES: { boat: "oak_boat", chest_boat: "oak_chest_boat" },
-});
+for (const [protocol, prefix] of [[768, "java1213_"], [769, "java1214_"]]) {
+  const target = schema(releases.find(release => release.protocol === protocol));
+  edge(backend, target, prefix, registries, {
+    ENTITIES: { boat: "oak_boat", chest_boat: "oak_chest_boat" },
+  });
+}
 
 const java1215 = schema(releases.find(release => release.protocol === 770));
 edge(backend, java1215, "java1215_", registries, {

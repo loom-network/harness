@@ -202,6 +202,7 @@ fn payload(
             }
             tooltip(fields, modern, patch, target)?;
         }
+        13 if target == Target::Java1213 => varint(fields.int()?, bytes),
         13 => {
             let number = fields.int()? as u32 as i32;
             bytes.push(1);

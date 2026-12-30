@@ -12,6 +12,7 @@ const { relay } = require("./recovery/relay.cjs");
 const { install, verifyModern, verifyLegacy, verifyVirtualMenu } = require("./protocol-dialog.cjs");
 
 function connectModern(version, options = {}) {
+  const reportsPlayerLoaded = !["1.21.2", "1.21.3"].includes(version);
   const client = mc.createClient({
     host,
     port: proxyPort,
@@ -27,7 +28,7 @@ function connectModern(version, options = {}) {
   client.on("position", packet => {
     client.write("teleport_confirm", { teleportId: packet.teleportId });
     client.write("position", { x: packet.x, y: packet.y, z: packet.z, flags: 1 });
-    client.write("player_loaded", {});
+    if (reportsPlayerLoaded) client.write("player_loaded", {});
   });
   client.on("chunk_batch_finished", () =>
     client.write("chunk_batch_received", { chunksPerTick: 10 }));
@@ -98,7 +99,7 @@ async function run() {
   const fixture = createFixture();
   install(fixture.root);
   const config = fs.readFileSync(fixture.file, "utf8");
-  fs.writeFileSync(fixture.file, "experimental_protocols = [769, 770, 771, 772, 773, 774, 775, 776]\n" + config);
+  fs.writeFileSync(fixture.file, "experimental_protocols = [768, 769, 770, 771, 772, 773, 774, 775, 776]\n" + config);
   const relays = [];
   let proxy;
   try {
@@ -122,7 +123,7 @@ async function run() {
       { stdio: "inherit" });
     const [code] = await once(probe, "exit");
     assert.equal(code, 0, "Protocol 776 probe failed");
-    for (const [version, protocol] of [["1.21.4", 769], ["1.21.5", 770]]) {
+    for (const [version, protocol] of [["1.21.3", 768], ["1.21.4", 769], ["1.21.5", 770]]) {
       const pong = await mc.ping({ host, port: proxyPort, version });
       assert.equal(pong.version.protocol, protocol);
       await legacy(version);

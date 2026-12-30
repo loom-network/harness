@@ -46,12 +46,15 @@ impl ClientboundState {
         phase: Phase,
         frame: &'a [u8],
     ) -> Result<Cow<'a, [u8]>> {
-        if target == Target::Java1214 {
-            let frame = super::java1215::publish(phase, frame)?;
-            return super::java1214::publish(phase, &frame).map(Cow::Owned);
-        }
-        if target == Target::Java1215 {
-            return super::java1215::publish(phase, frame).map(Cow::Owned);
+        if target <= Target::Java1215 {
+            let mut output = super::java1215::publish(phase, frame)?;
+            if target <= Target::Java1214 {
+                output = super::java1214::publish(phase, &output)?;
+            }
+            if target == Target::Java1213 {
+                output = super::java1213::publish(phase, &output)?;
+            }
+            return Ok(Cow::Owned(output));
         }
         if target < Target::Java1219 {
             return Ok(Cow::Borrowed(frame));
@@ -141,6 +144,14 @@ impl ClientboundState {
 }
 
 impl Target {
+    /// Handles older requests whose newer equivalents require different input from the client.
+    pub fn read_legacy_packet(self, phase: Phase, frame: &[u8]) -> Result<Option<Vec<u8>>> {
+        if self == Self::Java1213 {
+            return super::java1213::legacy_packet(phase, frame);
+        }
+        Ok(None)
+    }
+
     /// Normalizes a newer client packet before legacy commands and connection state see it.
     pub fn read_front(
         self,
@@ -148,13 +159,14 @@ impl Target {
         frame: Vec<u8>,
         sneaking: bool,
     ) -> Result<Option<Vec<u8>>> {
-        if self == Self::Java1214 {
-            let Some(frame) = super::java1214::read(phase, frame)? else {
-                return Ok(None);
-            };
-            return super::java1215::read(phase, frame);
-        }
-        if self == Self::Java1215 {
+        if self <= Self::Java1215 {
+            let mut frame = frame;
+            if self == Self::Java1213 {
+                frame = super::java1213::read(phase, frame)?;
+            }
+            if self <= Self::Java1214 {
+                frame = super::java1214::read(phase, frame)?;
+            }
             return super::java1215::read(phase, frame);
         }
         if self < Self::Java1219 {
