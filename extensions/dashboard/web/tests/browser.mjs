@@ -228,6 +228,21 @@ test("operator pages remain reachable from the phone navigation", async (t) => {
   assert.equal(await p.evaluate(() => document.documentElement.scrollWidth - window.innerWidth), 0);
 });
 
+test("Economy mounts its React transaction view and filters the ledger", async (t) => {
+  const { p, go, link, see, never, routes } = await harness(t);
+  await go("/addons");
+  await link("Transactions").click();
+  await see("Largest transaction");
+  await see("250 coins");
+  await p.getByLabel("Transaction action").selectOption("Daily reward");
+  await see("100 coins");
+  await see("Northstar");
+  await never("Farrow");
+  routes.views = () => [];
+  await go("/addons?addon=economy&page=transactions");
+  await see("This addon page is no longer available.");
+});
+
 test("routing drilldown and persisted statistics periods", async (t) => {
   const { p, go, see, link, button } = await harness(t);
   await go("/routing");

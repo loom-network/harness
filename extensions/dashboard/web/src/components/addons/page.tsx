@@ -2,11 +2,12 @@ import type { ColumnDef } from "@tanstack/react-table";
 import { api } from "@/api";
 import { Empty, Report, useReport } from "@/components/report";
 import { Roster } from "@/components/roster";
-import type { Page, PageLink } from "@/lib/operations";
+import type { PageLink, TablePage } from "@/lib/operations";
+import { ReactPage } from "./react-page";
 
-type Row = Page["rows"][number];
+type Row = TablePage["rows"][number];
 
-function PageTable({ page }: { page: Page }) {
+function PageTable({ page }: { page: TablePage }) {
   const columns: ColumnDef<Row>[] = page.columns.map((header, index) => ({
     id: "field-" + index,
     header,
@@ -35,7 +36,7 @@ function PageTable({ page }: { page: Page }) {
 }
 
 export function AddonPage({ link }: { link: PageLink }) {
-  const result = useReport(["page", link.addon, link.id], () => api.page(link));
+  const result = useReport(["page", link.kind ?? "table", link.addon, link.id], () => api.page(link));
   return (
     <Report result={result} label={"Reading " + link.title}>
       {(page) => (
@@ -44,7 +45,7 @@ export function AddonPage({ link }: { link: PageLink }) {
             <h2 className="section-title break-all">{page.title}</h2>
             <span className="font-mono text-xs text-muted-foreground">{link.addon}</span>
           </div>
-          <PageTable page={page} />
+          {"kind" in page ? <ReactPage link={link} data={page.data} /> : <PageTable page={page} />}
         </section>
       )}
     </Report>

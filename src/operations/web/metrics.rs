@@ -71,7 +71,8 @@ impl App {
         json!({
             "revision":network.revision, "lobby":network.config.lobby, "draining":self.runtime.draining.load(Ordering::Acquire),
             "servers":servers, "players":players, "addons":addons, "transfers":transfers,
-            "statisticsScope":request.map(|_| statistics_scope(network))
+            "statisticsScope":request.map(|_| statistics_scope(network)),
+            "services":request.map(|_| network.extensions.service_versions(&self.owner))
         })
     }
 }

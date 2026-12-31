@@ -187,6 +187,13 @@ export function network() {
     { addon: "social", id: "parties", title: "Parties" },
     { addon: "quests", id: "completion", title: "Completion" },
   ];
+  routes.views = () => [{ addon: "economy", id: "transactions", title: "Transactions", kind: "react" }];
+  routes["views/economy/transactions"] = () => ({
+    transactions: [
+      { id: "one", time: now, sender: "Treasury", recipient: "Northstar", action: "Daily reward", amount: 100 },
+      { id: "two", time: now - 1000, sender: "Oracle", recipient: "Farrow", action: "Payment", amount: 250 },
+    ],
+  });
   routes["pages/social/parties"] = () => ({
     title: "Social parties",
     columns: ["Party", "Leader", "Players", "Invite only"],

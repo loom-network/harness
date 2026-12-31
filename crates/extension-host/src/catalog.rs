@@ -62,9 +62,10 @@ impl Extensions {
                     .plugins
                     .iter()
                     .filter(|p| {
-                        d.requires
-                            .keys()
-                            .any(|name| p.descriptor.provides.contains_key(name))
+                        d.addon_dependencies.declares(&p.descriptor.name)
+                            || d.requires
+                                .keys()
+                                .any(|name| p.descriptor.provides.contains_key(name))
                     })
                     .map(|p| &p.descriptor.name)
                     .collect();

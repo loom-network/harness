@@ -74,7 +74,9 @@ fn extension(name: &str, capabilities: &[&str], handler: Arc<dyn Extension>) -> 
             subscriptions: Default::default(),
             jobs: Vec::new(),
             provides: Default::default(),
+            service_consumers: Default::default(),
             requires: Default::default(),
+            addon_dependencies: Default::default(),
             assets: None,
             web: None,
             pages: vec![],
@@ -93,6 +95,112 @@ fn extension(name: &str, capabilities: &[&str], handler: Arc<dyn Extension>) -> 
         },
         handler,
     }
+}
+
+#[test]
+fn resolves_required_and_optional_addons_in_dependency_order() {
+    let mut dashboard = extension("dashboard", &["services"], Arc::new(TestExtension));
+    dashboard.descriptor.addon_dependencies = serde_json::from_value(serde_json::json!({
+        "optional": ["economy"]
+    }))
+    .unwrap();
+    let mut economy = extension("economy", &["services"], Arc::new(TestExtension));
+    economy
+        .descriptor
+        .provides
+        .insert("economy.ledger".into(), 1);
+    let mut standalone = vec![dashboard.clone()];
+    services::order(&mut standalone).unwrap();
+    assert!(
+        Extensions {
+            plugins: standalone
+        }
+        .service_versions("dashboard")
+        .is_empty()
+    );
+    let mut plugins = vec![dashboard.clone(), economy.clone()];
+    services::order(&mut plugins).unwrap();
+    let resolved = Extensions { plugins };
+    assert_eq!(
+        resolved.names().collect::<Vec<_>>(),
+        ["economy", "dashboard"]
+    );
+    assert_eq!(
+        resolved.service_versions("dashboard").get("economy.ledger"),
+        Some(&1)
+    );
+    assert!(resolved.service_versions("economy").is_empty());
+
+    economy.descriptor.addon_dependencies = serde_json::from_value(serde_json::json!({
+        "required": ["dashboard"]
+    }))
+    .unwrap();
+    assert!(
+        services::order(&mut vec![economy.clone()])
+            .unwrap_err()
+            .to_string()
+            .contains("requires dashboard")
+    );
+    assert!(
+        services::order(&mut vec![dashboard, economy])
+            .unwrap_err()
+            .to_string()
+            .contains("cyclic")
+    );
+}
+
+#[tokio::test]
+async fn service_reads_enforce_consumer_access_and_forward_verified_permissions() {
+    struct Ledger;
+    impl Extension for Ledger {
+        fn handle(&self, event: &Input) -> Result<Output, String> {
+            assert!(matches!(event.event, Event::Service));
+            assert_eq!(event.arguments["caller"], "dashboard");
+            assert!(event.arguments.get("token").is_none());
+            Ok(Output {
+                reply: Some(serde_json::json!({"permissions": event.permissions})),
+                ..Default::default()
+            })
+        }
+    }
+    let dashboard = extension("dashboard", &["services"], Arc::new(TestExtension));
+    let mut economy = extension("economy", &["services"], Arc::new(Ledger));
+    economy
+        .descriptor
+        .provides
+        .insert("economy.ledger".into(), 1);
+    economy
+        .descriptor
+        .service_consumers
+        .insert("economy.ledger".into(), HashSet::from(["dashboard".into()]));
+    let unrelated = extension("unrelated", &["services"], Arc::new(TestExtension));
+    let extensions = Extensions {
+        plugins: vec![economy, dashboard, unrelated],
+    };
+    let mut request = input(Event::WebRequest);
+    request.permissions.push("harness.economy.audit".into());
+    request.arguments = serde_json::json!({ "token": "test-session" });
+    let call = harness_extension_api::Call {
+        id: Uuid::nil(),
+        service: "economy.ledger".into(),
+        version: 1,
+        method: "transactions".into(),
+        data: serde_json::Value::Null,
+    };
+    assert!(
+        extensions
+            .read_service(request.clone(), "unrelated", call.clone())
+            .await
+            .is_err()
+    );
+    let reply = extensions
+        .read_service(request, "dashboard", call)
+        .await
+        .unwrap();
+    assert_eq!(
+        reply,
+        serde_json::json!({"permissions":["harness.economy.audit"]})
+    );
 }
 
 #[tokio::test]

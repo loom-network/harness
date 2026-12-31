@@ -31,6 +31,24 @@ impl App {
                 )
             }
             Read::Pages => Ok(Value::Array(network.extensions.pages(&input.permissions))),
+            Read::Service {
+                service,
+                version,
+                method,
+                data,
+            } => {
+                let call = harness_extension_api::Call {
+                    id: uuid::Uuid::new_v4(),
+                    service,
+                    version,
+                    method,
+                    data,
+                };
+                Ok(network
+                    .extensions
+                    .read_service(input, &self.owner, call)
+                    .await?)
+            }
             Read::Page { addon, id } => {
                 if !network
                     .extensions

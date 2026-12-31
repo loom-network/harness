@@ -70,9 +70,20 @@ export const api = {
     request("settings", ops.diff, ops.edit.parse(value)),
   rollback: (value: z.infer<typeof ops.revision>) =>
     request("rollback", z.null(), ops.revision.parse(value)),
-  pages: () => request("pages", z.array(ops.pageLink)),
-  page: ({ addon, id }: ops.PageLink) =>
-    request("pages/" + segment(addon) + "/" + segment(id), ops.page),
+  pages: async () => {
+    const [tables, views] = await Promise.all([
+      request("pages", z.array(ops.pageLink)),
+      request("views", z.array(ops.pageLink)),
+    ]);
+    return [...new Map([...tables, ...views].map((link) => [link.addon + "/" + link.id, link])).values()];
+  },
+  page: async ({ addon, id, kind, title }: ops.PageLink) => {
+    const path = segment(addon) + "/" + segment(id);
+    if (kind === "react") {
+      return { kind, title, data: await request("views/" + path, z.json()) };
+    }
+    return request("pages/" + path, ops.page);
+  },
   incidents: () => request("incidents", z.array(ops.incident)),
   audit: () => request("audit", z.array(ops.audit)),
   sessions: () => request("sessions", z.array(ops.session)),

@@ -1,5 +1,6 @@
 mod catalog;
 mod channel;
+mod dependencies;
 mod discovery;
 mod dispatch;
 mod documents;
@@ -61,7 +62,11 @@ pub struct Descriptor {
     #[serde(default)]
     provides: std::collections::BTreeMap<String, u16>,
     #[serde(default)]
+    service_consumers: std::collections::BTreeMap<String, HashSet<String>>,
+    #[serde(default)]
     requires: std::collections::BTreeMap<String, u16>,
+    #[serde(default)]
+    addon_dependencies: dependencies::Dependencies,
 }
 
 #[derive(Clone)]

@@ -87,7 +87,7 @@ if ($RuntimeOnly) {
 }
 if ($RefreshWeb) {
   $files["proxy/addons/$social"] = "$source/social/build/libs/$social"
-  foreach ($item in 'economy/src/index.ts','economy/src/accounts.ts','economy/src/shop.ts','economy/src/transactions.ts','quests/index.ts','quests/page.ts') {
+  foreach ($item in 'economy/src/index.ts','economy/src/accounts.ts','economy/src/shop.ts','economy/src/transactions.ts','economy/src/ledger.ts','economy/dashboard/pages.json','economy/dashboard/transactions.tsx','quests/index.ts','quests/page.ts') {
     $files["proxy/addons/$item"] = "$source/$item"
   }
 }
@@ -95,7 +95,7 @@ foreach ($addon in $addons) {
   if ($RuntimeOnly -and !($Showcase -and $addon -eq "showcase")) { continue }
   $folder = "$source/$addon"
   foreach ($item in Get-ChildItem -LiteralPath $folder -File -Recurse) {
-    if ($item.Extension -notin '.ts','.js','.json','.png','.zip' -or $item.FullName -match '[\\/](build|node_modules|target)[\\/]') { continue }
+    if ($item.Extension -notin '.ts','.tsx','.js','.json','.png','.zip' -or $item.FullName -match '[\\/](build|node_modules|target)[\\/]') { continue }
     $name = $item.FullName.Substring($folder.Length+1).Replace('\','/')
     $relative = "proxy/addons/$addon/$name"
     $files[$relative] = $item.FullName

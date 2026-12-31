@@ -9,6 +9,7 @@ const { operator } = require("./operator.cjs");
 const maintenance = require('./dashboard-maintenance.cjs');
 const managed = require('./dashboard-restart.cjs');
 const stats = require('./dashboard-statistics.cjs');
+const pages = require('./dashboard-pages.cjs');
 
 const root = fs.mkdtempSync("build/dashboard-");
 const directory = path.join(root, "addons/dashboard");
@@ -205,15 +206,7 @@ async function run() {
     const regions = await call("regions/hub");
     assert.ok(regions.regions.some((region) => region.chunks.some((chunk) => chunk.players)));
     assert.ok(regions.regions.every((region) => "workerMs" in region && "chunkCount" in region));
-    const pages = await call("pages");
-    assert.equal(pages.length, 3);
-    for (const page of pages) {
-      const table = await call("pages/" + page.addon + "/" + page.id);
-      assert.ok(table.columns.length > 0);
-    }
-    await command(client, "reward", "100");
-    assert.ok((await call("pages/economy/transactions")).rows.some((row) => row.includes(username)));
-    const settings = (await call("addons")).find((a) => a.name === "economy");
+    const settings = await pages.verify(call, client, username);
     assert.ok(settings.commands.includes("reward"));
     const edit = { name: "economy", revision: settings.revision, changes: { daily: 250 }, apply: false };
     assert.equal((await call("settings", edit)).after.daily, 250);

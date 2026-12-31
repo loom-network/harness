@@ -1,0 +1,11 @@
+[
+  {
+    "id": "transactions",
+    "title": "Transactions",
+    "permission": "harness.economy.audit",
+    "service": "economy.ledger",
+    "version": 1,
+    "method": "transactions",
+    "entry": "transactions.tsx"
+  }
+]

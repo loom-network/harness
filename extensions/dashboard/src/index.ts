@@ -6,7 +6,7 @@ import "./events";
 
 @Addon({
   name: "dashboard",
-  capabilities: ["web", "storage", "events", "timers"],
+  capabilities: ["web", "storage", "events", "timers", "services"],
   jobs: [{ id: "monitor", every_seconds: 5 }],
   web: { framework: "vite", root: "web", spa: true },
 })

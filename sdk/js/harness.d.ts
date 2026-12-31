@@ -224,7 +224,9 @@ declare module "harness" {
       | { every_seconds: number }
     ))[];
     provides?: Record<string, number>;
+    serviceConsumers?: Record<string, string[]>;
     requires?: Record<string, number>;
+    dependencies?: { required?: string[]; optional?: string[] };
     setup?: (api: typeof harness) => void | Promise<void>;
     commands?: Record<string, Handler>;
     events?: Partial<Record<EventName, Handler>>;

@@ -85,7 +85,7 @@ export const manifest = z.object({
 export const revision = z.object({ name: text.min(1), revision: count });
 export const edit = revision.extend({ changes: settings, apply: z.boolean() });
 export const diff = z.object({ before: settings, after: settings, revision: count });
-export const pageLink = z.object({ addon: text, id: text, title: text });
+export const pageLink = z.object({ addon: text, id: text, title: text, kind: z.literal("react").optional() });
 export const page = z.object({
   title: text,
   columns: labels,
@@ -127,7 +127,7 @@ export type Manifest = z.infer<typeof manifest>;
 export type Settings = z.infer<typeof settings>;
 export type Diff = z.infer<typeof diff>;
 export type PageLink = z.infer<typeof pageLink>;
-export type Page = z.infer<typeof page>;
+export type TablePage = z.infer<typeof page>;
 export type Incident = z.infer<typeof incident>;
 export type Audit = z.infer<typeof audit>;
 export type Session = z.infer<typeof session>;

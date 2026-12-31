@@ -2,6 +2,7 @@ import type { WebCtx, WebOperation, WebRead, WebRequest } from "harness";
 import { issue, logout, poll, revoke, session, sessions, viewer } from "./auth";
 import { audit, history, inspect, players, profile, records } from "./events";
 import { incidents } from "./incidents";
+import { addonPage } from "./pages";
 import { statistics } from "./statistics/index";
 
 const uuid = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
@@ -99,6 +100,7 @@ export async function request(ctx: WebCtx) {
   if (route === "GET statistics/1h") return statistics(ctx, "1h");
   if (route === "GET statistics/24h") return statistics(ctx, "24h");
   if (method === "GET") {
+    if (addonPage(ctx)) return;
     const query = read(path);
     if (query) return ctx.ui.respond({ body: null, read: query });
   }

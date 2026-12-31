@@ -183,6 +183,7 @@ declare module "harness" {
       transfers: WebTransfer[];
       operations?: OperationCounters;
       statisticsScope?: string | null;
+      services?: Record<string, number> | null;
       inspection?: {
         online: boolean;
         operator: boolean;
@@ -207,6 +208,7 @@ declare module "harness" {
     | { type: "restart-managed"; server: string; boot: string }
     | { type: "proxy-drain" | "proxy-reopen" | "reload" };
   export type WebRead =
+    | { type: "service"; service: string; version: number; method: string; data: Json }
     | { type: "regions" | "maintenance"; server: string }
     | { type: "addons" | "pages" }
     | { type: "routing-traces" }

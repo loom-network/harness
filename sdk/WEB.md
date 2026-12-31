@@ -161,6 +161,22 @@ for the catalog, or `{ type: "regions", server }` for a Loom snapshot.
 A table supports up to 16 columns and 256 rows. See the Social addon for a
 Java provider and the quests addon for a TypeScript provider.
 
+Use `dependencies: { required: ["inventory"], optional: ["economy"] }` to
+resolve addons by manifest name. Harness orders an installed dependency before
+its consumer. Missing required addons and dependency cycles fail startup or
+reload. Missing optional addons are skipped. Existing `requires` declarations
+continue to resolve services by name and exact version. Raw addon manifests use
+`addon_dependencies` for named dependencies.
+
+A web addon with the `services` capability receives resolved service versions
+in authenticated `ctx.args.metrics.services`. It can issue a GET read with
+`{ type: "service", service, version, method, data }`. The named service and
+version must resolve through an addon or service dependency, or the provider
+must list the web addon in `serviceConsumers` for that service. The provider receives
+a normal service call with the caller name and verified game permissions. The
+response is capped at 64 KiB. The [dashboard addon](../extensions/dashboard/README.md#react-pages-from-addon-services)
+uses this bridge to render its React views.
+
 The `WebOperation` types cover drain, reopen, evacuation, reload and settings.
 A settings request includes the catalog revision, changed fields and an
 `apply` flag. The host rejects stale revisions and validates the addon schema.

@@ -30,13 +30,28 @@ pub(super) struct Inspection {
 #[derive(Deserialize)]
 #[serde(tag = "type", rename_all = "kebab-case", deny_unknown_fields)]
 pub(super) enum Read {
-    Regions { server: String },
+    Regions {
+        server: String,
+    },
     Pages,
-    Page { addon: String, id: String },
+    Page {
+        addon: String,
+        id: String,
+    },
+    Service {
+        service: String,
+        version: u16,
+        method: String,
+        data: Value,
+    },
     Addons,
     RoutingTraces,
-    RoutingTrace { id: Uuid },
-    Maintenance { server: String },
+    RoutingTrace {
+        id: Uuid,
+    },
+    Maintenance {
+        server: String,
+    },
 }
 
 #[derive(Deserialize, serde::Serialize)]

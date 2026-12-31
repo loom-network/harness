@@ -59,8 +59,9 @@ recovers. Removing a grant immediately blocks access on the next request.
   editable settings. Preview validates without writing. Apply reloads the
   network and restores the prior configuration if reload fails. Rollback
   restores one prior revision. Environment-backed fields stay private.
-- Installed addons can contribute permission-checked tables. Social lists
-  parties, quests reports completion and economy records new transactions.
+- Addons can contribute permission-checked tables. Social lists parties and
+  Quests reports completion. Economy Transactions uses a React view with an
+  action filter, searchable ledger and totals.
 - Incidents records failed transfers and addon timeouts. Three
   consecutive samples below 18 TPS open an incident. It closes at 19 TPS.
 - The audit log records management operations and session revocations.
@@ -69,3 +70,22 @@ recovers. Removing a grant immediately blocks access on the next request.
 The [web SDK](../../sdk/WEB.md) documents the bridge. Run
 `node tools/integration/dashboard.cjs` against the isolated Loom fixture to
 exercise pairing, permissions, restart persistence and logout.
+
+## React pages from addon services
+
+Put `pages.json` and the JSX in the contributing addon's `dashboard/` directory.
+Each page entry declares its title, permission, service, version, method and a
+relative TSX entry. The addon can declare Dashboard as an optional dependency
+and use `serviceConsumers` to expose the service to it. Dashboard discovers the
+manifest and lists the tab when the service resolves and the viewer has the page
+permission.
+
+The TSX module default-exports a React component that receives a `data` prop.
+Validate the service payload in the view. Vite compiles the view into Dashboard
+and loads it when the tab opens. Reload Harness after adding a page or changing
+its manifest.
+
+Economy's [page manifest](../economy/dashboard/pages.json) and
+[Transactions component](../economy/dashboard/transactions.tsx) are both in
+Economy. The [ledger service](../economy/src/ledger.ts) verifies
+`harness.economy.audit` before reading transactions.
