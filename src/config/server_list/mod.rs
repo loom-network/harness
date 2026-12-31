@@ -46,6 +46,15 @@ pub(crate) struct Status<'a> {
     pub ready: usize,
 }
 
+struct Rendered {
+    online: u32,
+    max: u32,
+    motd: Vec<Vec<layout::Span>>,
+    motd_width: usize,
+    sample: Vec<Vec<layout::Span>>,
+    sample_width: usize,
+}
+
 impl ServerList {
     pub(crate) fn load(base: &Path) -> Result<Self> {
         let file = base.join(FILE);
@@ -119,7 +128,7 @@ impl ServerList {
         Ok(())
     }
 
-    pub(crate) fn render(&self, status: Status<'_>) -> Result<Value> {
+    fn layout(&self, status: &Status<'_>) -> Result<Rendered> {
         let online = self.online.unwrap_or(status.online);
         let max = self.max.unwrap_or(status.capacity);
         let vars = [
@@ -142,46 +151,90 @@ impl ServerList {
             let [left, center, right] = line.columns();
             Ok::<_, anyhow::Error>([expand(left)?, expand(center)?, expand(right)?])
         };
+        let motd_width = if status.protocol >= 773 { 267 } else { 271 };
+        let motd = if self.motd.is_empty() {
+            vec![vec![layout::Span::plain(format!(
+                "Harness | {}",
+                status.route
+            ))]]
+        } else {
+            self.motd
+                .iter()
+                .map(|line| Ok(layout::compose(columns(line)?, motd_width)))
+                .collect::<Result<_>>()?
+        };
+        let lines: Vec<_> = self
+            .player_list
+            .iter()
+            .map(columns)
+            .collect::<Result<_>>()?;
+        let sample_width = lines
+            .iter()
+            .map(|line| {
+                let [left, center, right] = line.each_ref().map(|spans| layout::width(spans));
+                if center == 0 {
+                    left + right + 4
+                } else {
+                    center + 2 * left.max(right) + 8
+                }
+            })
+            .max()
+            .unwrap_or(0)
+            .clamp(120, 260);
+        let sample = lines
+            .into_iter()
+            .map(|line| layout::compose(line, sample_width))
+            .collect();
+        Ok(Rendered {
+            online,
+            max,
+            motd,
+            motd_width,
+            sample,
+            sample_width,
+        })
+    }
+
+    pub(crate) fn render(&self, status: Status<'_>) -> Result<Value> {
+        let rendered = self.layout(&status)?;
         let description = if self.motd.is_empty() {
             json!({"text":format!("Harness | {}", status.route)})
         } else {
-            let width = if status.protocol >= 773 { 267 } else { 271 };
             let mut extra = Vec::new();
-            for (index, line) in self.motd.iter().enumerate() {
+            for (index, row) in rendered.motd.into_iter().enumerate() {
                 if index > 0 {
                     extra.push(json!({"text":"\n"}));
                 }
-                let spans = layout::compose(columns(line)?, width);
-                extra.extend(spans.into_iter().map(layout::Span::json));
+                extra.extend(row.into_iter().map(layout::Span::json));
             }
             json!({"text":"", "extra":extra})
         };
-        let mut players = json!({"online":online,"max":max});
-        if !self.player_list.is_empty() {
-            let lines: Vec<_> = self
-                .player_list
-                .iter()
-                .map(columns)
-                .collect::<Result<_>>()?;
-            let width = lines
-                .iter()
-                .map(|line| {
-                    let [left, center, right] = line.each_ref().map(|spans| layout::width(spans));
-                    if center == 0 {
-                        left + right + 4
-                    } else {
-                        center + 2 * left.max(right) + 8
-                    }
-                })
-                .max()
-                .unwrap_or(0)
-                .clamp(120, 260);
-            let sample: Vec<_> = lines.into_iter().enumerate().map(|(index, line)| {
-                    json!({"id":Uuid::from_u128(index as u128 + 1), "name":hover::legacy(layout::compose(line, width), width)})
+        let mut players = json!({"online":rendered.online,"max":rendered.max});
+        if !rendered.sample.is_empty() {
+            let sample: Vec<_> = rendered.sample.into_iter().enumerate().map(|(index, row)| {
+                json!({"id":Uuid::from_u128(index as u128 + 1), "name":hover::legacy(row, rendered.sample_width)})
             }).collect();
             players["sample"] = json!(sample);
         }
         Ok(json!({"description":description,"players":players,
             "version":{"name":status.version,"protocol":status.protocol}, "enforcesSecureChat":false}))
+    }
+
+    pub(crate) fn preview(&self, status: Status<'_>) -> Result<Value> {
+        let rendered = self.layout(&status)?;
+        let motd: Vec<Vec<_>> = rendered
+            .motd
+            .into_iter()
+            .map(|row| row.into_iter().map(layout::Span::preview).collect())
+            .collect();
+        let sample: Vec<Vec<_>> = rendered
+            .sample
+            .into_iter()
+            .map(|row| row.into_iter().map(hover::preview).collect())
+            .collect();
+        Ok(json!({
+            "motd":motd, "sample":sample, "motdWidth":rendered.motd_width, "sampleWidth":rendered.sample_width,
+            "online":rendered.online, "max":rendered.max
+        }))
     }
 }

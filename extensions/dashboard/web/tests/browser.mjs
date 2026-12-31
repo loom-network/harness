@@ -247,6 +247,8 @@ test("operator saves two-column lines, hover text and advertised counts", async 
   const { p, go, see, button, routes } = await harness(t);
   await go("/servers");
   await button("Edit server list").click();
+  assert.equal(await p.getByLabel("MOTD line 1 left").evaluate((element) => element.tagName), "TEXTAREA");
+  assert.ok((await p.getByRole("dialog").boundingBox()).width > 1000);
   await p.getByLabel("MOTD line 1 left").fill("<gold>Harness</gold>");
   await p.getByLabel("MOTD line 1 right").fill("{online}/{max}");
   await p.getByLabel("MOTD line 2 center").fill("{route}");
@@ -254,6 +256,14 @@ test("operator saves two-column lines, hover text and advertised counts", async 
   await p.getByLabel("Displayed max").fill("50");
   await button("Add hover line").click();
   await p.getByLabel("Hover line 1 center").fill("<aqua>{total_players}</aqua>");
+  const preview = p.getByRole("region", { name: "Minecraft server list preview" });
+  await preview.getByRole("img", { name: /^Harness\s+17\/50$/ }).waitFor();
+  await preview.getByRole("button", { name: "Player count preview, 17 of 50" }).click();
+  await preview.getByRole("img", { name: "7", exact: true }).waitFor();
+  assert.deepEqual(routes["server-list"]().settings.motd, []);
+  await p.setViewportSize({ width: 390, height: 760 });
+  const mobileDialog = await p.getByRole("dialog").boundingBox();
+  assert.ok(mobileDialog.width < 390 && mobileDialog.y >= 0 && mobileDialog.y + mobileDialog.height <= 760);
   await button("Save server list").click();
   await see("Server list updated.");
   const { settings } = routes["server-list"]();

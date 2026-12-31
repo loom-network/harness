@@ -61,6 +61,7 @@ pub(super) enum Operation {
     ServerList {
         revision: u64,
         settings: crate::config::server_list::ServerList,
+        apply: Option<bool>,
     },
     Settings {
         name: String,

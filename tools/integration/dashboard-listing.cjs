@@ -13,6 +13,12 @@ async function verify(call) {
     motd: [{ left: "<red>Welcome</red>", center: "{online}/{max}", right: "{route}" }, { center: "{version}" }],
     playerList: [{ left: "<gold>Live</gold>", right: "{total_players}" }], online: 17, max: 37,
   };
+  const preview = await call("server-list/preview", { revision: previous.revision, settings });
+  assert.equal(preview.online, 17);
+  assert.equal(preview.max, 37);
+  assert.ok(preview.motd[0].some((span) => span.text === "Welcome" && span.color === "red" && span.pixels > 0));
+  assert.ok(preview.sample[0].some((span) => span.text === "Live" && span.color === "#ffaa00"));
+  assert.deepEqual(await call("server-list"), previous);
   const updated = await call("server-list", { revision: previous.revision, settings });
   try {
     await call("server-list", { revision: previous.revision, settings }, 409);

@@ -213,6 +213,10 @@ impl Telemetry {
         sessions
     }
 
+    pub(crate) fn session_count(&self) -> usize {
+        self.0.lock().unwrap().sessions.len()
+    }
+
     pub fn history(&self, player: Uuid) -> Vec<Record> {
         self.0
             .lock()

@@ -1,4 +1,5 @@
 use super::{App, Failure, Result, api::Operation};
+use crate::protocol::client::ClientProtocol;
 use harness_extension_api::{Event, Input};
 use serde_json::{Value, json};
 use std::sync::atomic::Ordering;
@@ -32,10 +33,23 @@ impl App {
 
     async fn perform(&self, operation: Operation) -> Result<Value> {
         match operation {
-            Operation::ServerList { revision, settings } => {
+            Operation::ServerList {
+                revision,
+                settings,
+                apply,
+            } => {
                 settings
                     .validate()
                     .map_err(|error| Failure::Validation(error.to_string()))?;
+                if apply == Some(false) {
+                    let network = self.runtime.snapshot();
+                    let status = network.listing_status(
+                        "",
+                        ClientProtocol::Java1211,
+                        network.telemetry.session_count(),
+                    );
+                    return Ok(settings.preview(status)?);
+                }
                 let revision = self
                     .runtime
                     .update_server_list(revision, settings.clone())

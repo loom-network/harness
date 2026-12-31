@@ -167,6 +167,27 @@ export function network() {
   const boot = "b8fc95a3-907a-4ab3-bc87-6810b9415d78";
   routes["maintenance/hub"] = () => ({ ...server, boot, managed: true });
   let listing = { revision: base.revision, settings: { motd: [], playerList: [], online: null, max: null } };
+  routes["server-list/preview"] = (body) => {
+    const online = body.settings.online ?? 7;
+    const max = body.settings.max ?? 40;
+    const span = (text, pixels) => ({ text, pixels, color: "gold", bold: false, italic: false,
+      underlined: false, strikethrough: false, obfuscated: false });
+    const runs = (line, width) => {
+      let end = 0;
+      return Object.values(line).flatMap((value, index) => {
+        if (!value) return [];
+        const text = value.replace(/<[^>]+>/g, "").replace("{online}", online).replace("{max}", max)
+          .replace("{route}", "hub").replace("{total_players}", "7");
+        const pixels = text.length * 6;
+        const gap = Math.max(0, Math.round((width - pixels) * index / 2) - end);
+        end += pixels + gap;
+        return [span(" ".repeat(Math.round(gap / 4)), gap), span(text, pixels)];
+      });
+    };
+    return { online, max, motdWidth: 271, sampleWidth: 120,
+      motd: body.settings.motd.map((line) => runs(line, 271)),
+      sample: body.settings.playerList.map((line) => runs(line, 120)) };
+  };
   routes["server-list"] = (body) => {
     if (body) listing = { revision: listing.revision + 1, settings: body.settings };
     return listing;

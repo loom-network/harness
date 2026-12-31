@@ -1,4 +1,4 @@
-import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
 import type { ListingRow } from "@/lib/server-list";
 
 const columns = ["left", "center", "right"] as const;
@@ -15,13 +15,16 @@ export function ServerListRow({ name, value, onChange }: {
       <legend className="mb-1 text-sm font-medium">{name}</legend>
       <div className="grid gap-2 sm:grid-cols-3">
         {columns.map((column) => (
-          <Input
+          <Textarea
             key={column}
             aria-label={`${name} ${column}`}
             placeholder={column[0].toUpperCase() + column.slice(1)}
             maxLength={128}
+            rows={3}
+            spellCheck={false}
+            className="min-h-20 resize-y break-all font-mono leading-relaxed"
             value={value[column]}
-            onChange={(event) => onChange({ ...value, [column]: event.target.value })}
+            onChange={(event) => onChange({ ...value, [column]: event.target.value.replace(/[\r\n]+/g, " ") })}
           />
         ))}
       </div>

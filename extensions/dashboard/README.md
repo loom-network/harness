@@ -96,7 +96,9 @@ Managers can edit the multiplayer listing from **Servers**. The MOTD supports
 two rows. Each MOTD or hover row accepts left, center and right columns. Use a
 single column to anchor a line, or fill several to place them together. Both
 areas accept MiniMessage. Hover strings use the closest Minecraft legacy color.
-Alignment follows the default client font.
+Alignment follows the default client font. The wide editor previews the draft
+using the same renderer as the Minecraft status response. Click the player
+count in the preview to see the hover rows.
 
 Leave the displayed counts blank to use live values. `{online}` and `{max}`
 show the advertised counts. `{total_players}`, `{capacity}` and `{ready_servers}`

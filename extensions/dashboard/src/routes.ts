@@ -109,11 +109,13 @@ export async function request(ctx: WebCtx) {
   }
   if (route === "GET audit") return records(ctx);
   if (route === "GET server-list") return ctx.ui.respond({ body: null, read: { type: "server-list" } });
-  if (route === "POST server-list") {
+  if (route === "POST server-list" || route === "POST server-list/preview") {
     const body = ctx.args.body;
     if (body && typeof body === "object" && !Array.isArray(body) && typeof body.revision === "number"
       && body.settings && typeof body.settings === "object" && !Array.isArray(body.settings)) {
-      return ctx.ui.respond({ body: null, operation: { type: "server-list", revision: body.revision, settings: body.settings } });
+      const operation: WebOperation = { type: "server-list", revision: body.revision, settings: body.settings };
+      if (route === "POST server-list/preview") operation.apply = false;
+      return ctx.ui.respond({ body: null, operation });
     }
     return ctx.ui.respond({ status: 400, body: { message: "Invalid server list settings." } });
   }

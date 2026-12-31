@@ -1,4 +1,5 @@
 use super::layout::{Span, Style};
+use serde_json::Value;
 
 const COLORS: [(&str, u32); 16] = [
     ("black", 0x000000),
@@ -77,4 +78,17 @@ pub(super) fn legacy(spans: Vec<Span>, area: usize) -> String {
         out.push_str(&" ".repeat(trailing));
     }
     out
+}
+
+pub(super) fn preview(mut span: Span) -> Value {
+    span.style.color = span
+        .style
+        .color
+        .as_deref()
+        .and_then(color_code)
+        .map(|code| {
+            let index = code.to_digit(16).expect("legacy color code") as usize;
+            format!("#{:06x}", COLORS[index].1)
+        });
+    span.preview()
 }

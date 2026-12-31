@@ -195,7 +195,7 @@ declare module "harness" {
     };
   }
   export type WebOperation =
-    | { type: "server-list"; revision: number; settings: Json }
+    | { type: "server-list"; revision: number; settings: Json; apply?: boolean }
     | { type: "evacuate"; server: string; target: string; limit: number }
     | {
         type: "settings";

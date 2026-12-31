@@ -18,6 +18,20 @@ pub(super) struct Span {
 }
 
 impl Span {
+    pub(super) fn plain(text: String) -> Self {
+        Self {
+            text,
+            style: Style::default(),
+        }
+    }
+
+    pub(super) fn preview(self) -> Value {
+        let pixels = width(std::slice::from_ref(&self));
+        let mut value = self.json();
+        value["pixels"] = json!(pixels);
+        value
+    }
+
     pub(super) fn json(self) -> Value {
         let style = self.style;
         let mut value = json!({

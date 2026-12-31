@@ -2,7 +2,7 @@ import { z } from "zod";
 import { action, device, routingTrace, snapshot, traceSummary, transfer, viewer, type Action } from "./contract";
 import * as ops from "./lib/operations";
 import { statistics, statisticsRange, type StatisticsRange } from "./lib/statistics";
-import { serverList, type ServerList } from "./lib/server-list";
+import { serverList, serverListPreview, type ServerList } from "./lib/server-list";
 
 export class ApiError extends Error {
   constructor(
@@ -14,13 +14,14 @@ export class ApiError extends Error {
   }
 }
 
-async function request<T>(path: string, schema: z.ZodType<T>, body?: unknown): Promise<T> {
+async function request<T>(path: string, schema: z.ZodType<T>, body?: unknown, signal?: AbortSignal): Promise<T> {
   const response = await fetch("/api/" + path, {
     method: body === undefined ? "GET" : "POST",
     credentials: "same-origin",
     cache: "no-store",
     headers: body === undefined ? {} : { "Content-Type": "application/json" },
     body: body === undefined ? undefined : JSON.stringify(body),
+    signal,
   });
   if (!response.ok) {
     const error = z
@@ -57,6 +58,8 @@ export const api = {
   statistics: (range: StatisticsRange) => request("statistics/" + statisticsRange.parse(range), statistics),
   serverList: () => request("server-list", serverList),
   saveServerList: (value: ServerList) => request("server-list", serverList, serverList.parse(value)),
+  previewServerList: (value: ServerList, signal: AbortSignal) =>
+    request("server-list/preview", serverListPreview, serverList.parse(value), signal),
   action: async (value: Action) => {
     await request("action", z.null(), action.parse(value));
   },
