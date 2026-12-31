@@ -137,6 +137,9 @@ impl Proxy {
         );
         let network = self.runtime.snapshot();
         let mut trace = network.telemetry.begin(network.revision, "login", "");
+        if let Ok(version) = u32::try_from(version) {
+            trace.protocol(version);
+        }
         if self
             .runtime
             .draining

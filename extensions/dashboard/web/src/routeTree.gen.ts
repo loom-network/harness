@@ -15,7 +15,9 @@ import { Route as AuditRouteImport } from './routes/audit'
 import { Route as IncidentsRouteImport } from './routes/incidents'
 import { Route as PlayersRouteImport } from './routes/players'
 import { Route as RegionsRouteImport } from './routes/regions'
+import { Route as RoutingRouteImport } from './routes/routing'
 import { Route as ServersRouteImport } from './routes/servers'
+import { Route as StatisticsRouteImport } from './routes/statistics'
 import { Route as StatusRouteImport } from './routes/status'
 
 const IndexRoute = IndexRouteImport.update({
@@ -48,9 +50,19 @@ const RegionsRoute = RegionsRouteImport.update({
   path: '/regions',
   getParentRoute: () => rootRouteImport,
 } as any)
+const RoutingRoute = RoutingRouteImport.update({
+  id: '/routing',
+  path: '/routing',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ServersRoute = ServersRouteImport.update({
   id: '/servers',
   path: '/servers',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const StatisticsRoute = StatisticsRouteImport.update({
+  id: '/statistics',
+  path: '/statistics',
   getParentRoute: () => rootRouteImport,
 } as any)
 const StatusRoute = StatusRouteImport.update({
@@ -66,7 +78,9 @@ export interface FileRoutesByFullPath {
   '/incidents': typeof IncidentsRoute
   '/players': typeof PlayersRoute
   '/regions': typeof RegionsRoute
+  '/routing': typeof RoutingRoute
   '/servers': typeof ServersRoute
+  '/statistics': typeof StatisticsRoute
   '/status': typeof StatusRoute
 }
 export interface FileRoutesByTo {
@@ -76,7 +90,9 @@ export interface FileRoutesByTo {
   '/incidents': typeof IncidentsRoute
   '/players': typeof PlayersRoute
   '/regions': typeof RegionsRoute
+  '/routing': typeof RoutingRoute
   '/servers': typeof ServersRoute
+  '/statistics': typeof StatisticsRoute
   '/status': typeof StatusRoute
 }
 export interface FileRoutesById {
@@ -87,7 +103,9 @@ export interface FileRoutesById {
   '/incidents': typeof IncidentsRoute
   '/players': typeof PlayersRoute
   '/regions': typeof RegionsRoute
+  '/routing': typeof RoutingRoute
   '/servers': typeof ServersRoute
+  '/statistics': typeof StatisticsRoute
   '/status': typeof StatusRoute
 }
 export interface FileRouteTypes {
@@ -99,7 +117,9 @@ export interface FileRouteTypes {
     | '/incidents'
     | '/players'
     | '/regions'
+    | '/routing'
     | '/servers'
+    | '/statistics'
     | '/status'
   fileRoutesByTo: FileRoutesByTo
   to:
@@ -109,7 +129,9 @@ export interface FileRouteTypes {
     | '/incidents'
     | '/players'
     | '/regions'
+    | '/routing'
     | '/servers'
+    | '/statistics'
     | '/status'
   id:
     | '__root__'
@@ -119,7 +141,9 @@ export interface FileRouteTypes {
     | '/incidents'
     | '/players'
     | '/regions'
+    | '/routing'
     | '/servers'
+    | '/statistics'
     | '/status'
   fileRoutesById: FileRoutesById
 }
@@ -130,7 +154,9 @@ export interface RootRouteChildren {
   IncidentsRoute: typeof IncidentsRoute
   PlayersRoute: typeof PlayersRoute
   RegionsRoute: typeof RegionsRoute
+  RoutingRoute: typeof RoutingRoute
   ServersRoute: typeof ServersRoute
+  StatisticsRoute: typeof StatisticsRoute
   StatusRoute: typeof StatusRoute
 }
 
@@ -178,11 +204,25 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof RegionsRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/routing': {
+      id: '/routing'
+      path: '/routing'
+      fullPath: '/routing'
+      preLoaderRoute: typeof RoutingRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/servers': {
       id: '/servers'
       path: '/servers'
       fullPath: '/servers'
       preLoaderRoute: typeof ServersRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/statistics': {
+      id: '/statistics'
+      path: '/statistics'
+      fullPath: '/statistics'
+      preLoaderRoute: typeof StatisticsRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/status': {
@@ -202,7 +242,9 @@ const rootRouteChildren: RootRouteChildren = {
   IncidentsRoute: IncidentsRoute,
   PlayersRoute: PlayersRoute,
   RegionsRoute: RegionsRoute,
+  RoutingRoute: RoutingRoute,
   ServersRoute: ServersRoute,
+  StatisticsRoute: StatisticsRoute,
   StatusRoute: StatusRoute,
 }
 export const routeTree = rootRouteImport

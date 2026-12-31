@@ -14,6 +14,7 @@ async function main() {
   }
   if (fs.existsSync(cleanup)) return;
   start(server);
+  process.stdin.pipe(server.child.stdin, { end: false });
   fs.appendFileSync(marker, `${server.child.pid}\n`);
   const interval = setInterval(() => {
     if (!fs.existsSync(cleanup)) return;
@@ -24,6 +25,8 @@ async function main() {
     });
   }, 100);
   server.child.once("exit", (code) => {
+    process.stdin.unpipe(server.child.stdin);
+    process.stdin.pause();
     clearInterval(interval);
     fs.writeFileSync(path.join(server.dir, "fixture-exit"), String(code));
     process.exitCode = code ?? 1;

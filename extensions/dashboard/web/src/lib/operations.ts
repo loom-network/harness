@@ -1,4 +1,19 @@
 import { z } from "zod";
+
+export const maintenance = z.object({
+  boot: z.uuid(),
+  ready: z.boolean(),
+  draining: z.boolean(),
+  players: z.number().nonnegative(),
+  reserved: z.number().nonnegative(),
+  managed: z.boolean(),
+});
+
+export const restart = z.object({
+  type: z.literal("restart-managed"),
+  server: z.string(),
+  boot: z.uuid(),
+});
 import { player, transfer } from "@/contract";
 
 const text = z.string();
@@ -78,6 +93,7 @@ export const page = z.object({
 });
 
 export const incident = z.object({
+  traceId: z.uuid().nullish(),
   id: text,
   time: count,
   kind: z.enum(["tps", "transfer", "addon"]),

@@ -7,6 +7,10 @@ impl Trace {
         self.record.as_ref().unwrap().trace_id
     }
 
+    pub(crate) fn protocol(&mut self, protocol: u32) {
+        self.record.as_mut().unwrap().protocol = Some(protocol);
+    }
+
     pub(crate) fn reconcile(&mut self, previous: Uuid) {
         self.record.as_mut().unwrap().recovered_from = Some(previous);
         self.stage("handoff reconciliation");
@@ -18,12 +22,52 @@ impl Record {
     pub fn summary(&self) -> serde_json::Value {
         serde_json::json!({
             "traceId":self.trace_id,"time":self.time_ms,"kind":self.kind,"source":self.source,"destination":self.destination,
-            "success":self.success,"elapsedMs":self.elapsed_ms
+            "success":self.success,"elapsedMs":self.elapsed_ms,"protocol":self.protocol
         })
+    }
+
+    pub(crate) fn detail(&self, include_reason: bool) -> serde_json::Value {
+        let mut result = self.summary();
+        result["revision"] = self.revision.into();
+        result["requested"] = self.requested.clone().into();
+        result["routes"] = serde_json::json!(self.routes);
+        result["stages"] = serde_json::json!(self.stages);
+        result["candidates"] = serde_json::json!(self.candidates);
+        result["attempts"] = serde_json::json!(self.attempts);
+        result["recoveredFrom"] = serde_json::json!(self.recovered_from);
+        result["omittedEvents"] = self.omitted_events.into();
+        if include_reason {
+            result["reason"] = self.reason.clone().into();
+        }
+        result
     }
 }
 
 impl Telemetry {
+    pub(crate) fn operation_counts(&self) -> serde_json::Value {
+        self.0.lock().unwrap().metrics.snapshot()
+    }
+
+    pub(crate) fn waited(&self, duration: std::time::Duration) {
+        self.0
+            .lock()
+            .unwrap()
+            .metrics
+            .waited(duration.as_secs_f64());
+    }
+
+    pub(crate) fn recent_traces(&self, limit: usize) -> Vec<serde_json::Value> {
+        self.0
+            .lock()
+            .unwrap()
+            .traces
+            .iter()
+            .rev()
+            .take(limit)
+            .map(|record| record.summary())
+            .collect()
+    }
+
     pub fn last_transfer(&self, player: Uuid) -> Option<serde_json::Value> {
         self.0
             .lock()

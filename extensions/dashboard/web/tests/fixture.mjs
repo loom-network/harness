@@ -55,6 +55,25 @@ export function network() {
     lastSeen: now - 524000,
   };
   const addon = { name: "social", calls: 5421, failed: 0, avgUs: 73, maxUs: 12000 };
+  const trace = {
+    traceId: "1769648a-1d89-4105-81a9-77be36e2ab01", time: now - 2000, kind: "switch",
+    source: "hub", destination: "", protocol: 767, success: false, elapsedMs: 18,
+  };
+  routes.routing = () => [trace];
+  routes["routing/" + trace.traceId] = () => ({
+    ...trace, revision: base.revision, requested: "prisons", routes: ["prisons"],
+    stages: [{ name: "routing", ms: 18 }], candidates: [{ server: "prisons", tier: 0, eligibility: "full" }],
+    attempts: [], recoveredFrom: null, omittedEvents: 0,
+  });
+  for (const [range, step] of [["1h", 60000], ["24h", 300000]]) {
+    const volume = { success: 3, failure: 1, buckets: [1, 4, 4] };
+    routes["statistics/" + range] = () => ({
+      time: now, range, step, peak: server.players, boundsMs: [10, 25],
+      totals: { login: volume, transfer: volume, queue: [0, 0, 0], addonTimeouts: 1 },
+      failures: [{ protocol: 767, server: "prisons", count: 1 }],
+      servers: [{ id: server.id, peak: server.players, tps: 20, mspt: 9, p95: 15 }], points: [],
+    });
+  }
   const manifest = {
     name: "social",
     commands: ["party", "social message"],
@@ -125,6 +144,7 @@ export function network() {
     transfers: [
       {
         time: now - 65222,
+        traceId: trace.traceId,
         kind: "transfer",
         source: "hub",
         destination: "prisons",
@@ -144,12 +164,21 @@ export function network() {
   });
   routes["regions/hub"] = () => ({ server: "hub", time: now, regions });
   routes["regions/prisons"] = () => ({ server: "prisons", time: now, regions: [] });
+  const boot = "b8fc95a3-907a-4ab3-bc87-6810b9415d78";
+  routes["maintenance/hub"] = () => ({ ...server, boot, managed: true });
   routes.action = (body) => {
     if (body.type === "drain") server.draining = true;
     if (body.type === "reopen") server.draining = false;
     if (body.type === "evacuate") {
       server.players -= body.limit;
       return { queued: body.limit, remaining: server.players };
+    }
+    if (body.type === "restart-managed") {
+      if (body.boot !== boot || !server.draining || server.players > 0) {
+        return { status: 400, message: "Review server status." };
+      }
+      server.draining = false;
+      return { boot: "2492bf6d-a71b-4306-9eb2-684012e328f9" };
     }
     return null;
   };

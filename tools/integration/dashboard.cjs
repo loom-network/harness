@@ -7,6 +7,8 @@ const path = require("node:path");
 const { connect, command, waitFor, delay } = require("./client.cjs");
 const { operator } = require("./operator.cjs");
 const maintenance = require('./dashboard-maintenance.cjs');
+const managed = require('./dashboard-restart.cjs');
+const stats = require('./dashboard-statistics.cjs');
 
 const root = fs.mkdtempSync("build/dashboard-");
 const directory = path.join(root, "addons/dashboard");
@@ -17,6 +19,7 @@ let cookie = "";
 let proxy;
 let delayPermissions = false;
 let lowTps = false;
+let managedServer;
 const control = http.createServer((req, res) => {
   if (delayPermissions && req.url === "/permissions") {
     req.resume();
@@ -71,7 +74,10 @@ function prepare() {
     .replace('maintenance = "hub"', 'maintenance = "survival"\ndefault_route = "entry"')
     .replace('[hosts]', '[ordered_routes]\nentry = ["hub", "survival"]\n[hosts]')
     .replace("placement = true", "placement = false");
-  fs.writeFileSync(file, config + '\n[web.apps.dashboard]\nport = 25656\nnetwork = true\npreview = true\n');
+  const dashboard = config + '\n[web.apps.dashboard]\nport = 25656\nnetwork = true\npreview = true\n';
+  const fixture = managed.configure(dashboard, root);
+  managedServer = fixture.server;
+  fs.writeFileSync(file, fixture.config);
 }
 
 async function start() {
@@ -126,7 +132,14 @@ async function waitForIncident(predicate) {
 
 async function alerts(client, username) {
   await command(client, "brokenroute", "connect to");
-  await waitForIncident((row) => row.kind === "transfer" && row.player === username);
+  const failure = await waitForIncident((row) => row.kind === "transfer" && row.player === username);
+  assert.ok(failure.traceId, "The transfer incident is missing its trace ID");
+  const trace = await call("routing/" + failure.traceId);
+  assert.equal(trace.success, false);
+  assert.equal(trace.protocol, 767);
+  assert.ok(trace.stages.length > 0);
+  assert.ok((await call("routing")).some((row) => row.traceId === failure.traceId));
+  await call("routing/00000000-0000-4000-8000-000000000001", undefined, 404);
   await command(client, "slow", "temporarily unavailable");
   await waitForIncident((row) => row.kind === "addon" && row.detail.includes("probe") && row.detail.includes("1 timeout"));
   lowTps = true;
@@ -134,7 +147,7 @@ async function alerts(client, username) {
   assert.ok(incident.player.includes(username));
   lowTps = false;
   await waitForIncident((row) => row.id === incident.id && row.resolvedAt);
-  console.log("Transfer failure, V8 timeout, TPS loss and recovery passed");
+  console.log("Routing trace, transfer failure, V8 timeout, TPS loss and recovery passed");
 }
 
 function reopenFixture() {
@@ -153,6 +166,8 @@ async function run() {
     assert.equal(await call("session"), null);
     assert.equal((await call("preview")).players.length, 0);
     await call("snapshot", undefined, 401);
+    await call("routing", undefined, 401);
+    await call("statistics/1h", undefined, 401);
     await call("device", {}, 403, "http://localhost:9999");
     const device = await call("device", {});
     assert.equal(await call("poll", { secret: device.secret }), null);
@@ -218,6 +233,7 @@ async function run() {
     assert.ok((await call("audit")).some((row) => row.action === "rollback" && row.success));
     console.log("Inspector, regions, page providers, settings and audit passed");
     await alerts(client, username);
+    const recorded = await stats.beforeRestart(call);
     await call("action", { type: "proxy-drain" });
     assert.equal((await call("snapshot")).draining, true);
     await call("action", { type: "proxy-reopen" });
@@ -251,6 +267,7 @@ async function run() {
     await call("action", { type: "reopen", server: "hub" });
     await command(client, "hub", "Connected to hub");
     console.log("Session revocation and maintenance transfer passed");
+    await managed.verify(call, managedServer);
     client.end();
     await delay(1100);
     assert.ok((await call("players")).some((row) => row.name === username && !row.online));
@@ -263,17 +280,17 @@ async function run() {
     assert.ok(offline.transfers.some((row) => row.destination === "survival"));
     assert.ok(offline.denials.some((row) => row.permission === "probe.restricted"));
     assert.ok((await call("incidents")).some((row) => row.kind === "tps" && row.resolvedAt));
-    console.log("Offline history, denials and incidents survived restart");
+    await stats.afterRestart(call, recorded);
+    console.log("Offline history, denials, incidents and statistics survived restart");
     const old = cookie;
     await call("logout", {});
     cookie = old;
     await call("snapshot", undefined, 401);
-    console.log("Persistent session, logout and replay rejection passed");
   } finally {
     control.close();
     client?.end();
     try {
-      await stop();
+      await Promise.all([stop(), managed.cleanup(managedServer)]);
     } finally {
       reopenFixture();
     }

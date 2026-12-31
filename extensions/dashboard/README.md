@@ -44,7 +44,17 @@ recovers. Removing a grant immediately blocks access on the next request.
 - Regions reads live Loom snapshots. Each server reports up to 128 regions
   and 4,096 chunks, prioritizing occupied areas. Worker time covers five seconds.
 - Drain blocks admission. Use batches of 1–16 players to move existing
-  sessions. A drained server with no players or reservations is ready to restart.
+  sessions. On a single proxy, Harness can gracefully restart an on-demand
+  Loom process it started after verifying its boot, drain, player count and
+  reservations. The action completes when the new boot accepts players.
+  Externally launched and adopted processes use their server console.
+- Routing shows recent attempts and opens trace IDs from join feedback,
+  player history and transfer incidents. It shows candidate decisions, admission
+  attempts and stage timings from the proxy's bounded in-memory trace history.
+- Statistics shows the last hour or day and keeps per-proxy minute and hour
+  summaries for seven days in the configured store. It reports sampled player peaks, join and
+  transfer attempts with approximate p50 and p95, completed local queue waits,
+  backend tick performance, addon timeouts, and failures by backend and protocol.
 - Addons shows registered commands, permissions, service dependencies and
   editable settings. Preview validates without writing. Apply reloads the
   network and restores the prior configuration if reload fails. Rollback

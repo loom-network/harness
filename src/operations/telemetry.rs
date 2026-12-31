@@ -41,6 +41,7 @@ pub struct Record {
     pub revision: u64,
     pub time_ms: u64,
     pub kind: &'static str,
+    pub protocol: Option<u32>,
     pub source: String,
     pub requested: String,
     pub routes: Vec<String>,
@@ -102,6 +103,7 @@ impl Telemetry {
                     .unwrap_or_default()
                     .as_millis() as u64,
                 kind,
+                protocol: None,
                 source: source.into(),
                 requested: String::new(),
                 routes: Vec::new(),

@@ -1,4 +1,4 @@
-use super::Trace;
+use super::{Record, Trace};
 use serde::Serialize;
 
 #[derive(Clone, Copy, Serialize)]
@@ -40,6 +40,24 @@ pub(crate) struct Attempt {
     server: String,
     stage: &'static str,
     outcome: Outcome,
+}
+
+impl Record {
+    pub(crate) fn metric_backend(&self) -> &str {
+        if !self.destination.is_empty() {
+            return &self.destination;
+        }
+        if let Some(attempt) = self.attempts.last() {
+            return &attempt.server;
+        }
+        self.candidates
+            .iter()
+            .find(|entry| {
+                entry.server == self.requested
+                    && !matches!(entry.eligibility, Eligibility::UnknownRoute)
+            })
+            .map_or("", |entry| &entry.server)
+    }
 }
 
 impl Trace {

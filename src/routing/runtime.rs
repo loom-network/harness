@@ -152,6 +152,17 @@ impl Runtime {
             .batch(&network, &source, &destination, limit)
     }
 
+    pub(crate) async fn restart_managed(&self, server: &str, boot: uuid::Uuid) -> Result<Health> {
+        let (network, startup) = {
+            let _lock = self.reload_lock.lock().await;
+            let network = self.snapshot();
+            let startup = network.restart_instance(server, boot).await?;
+            self.maintenance.clear(server);
+            (network, startup)
+        };
+        network.wait_for_restart(server, boot, startup).await
+    }
+
     pub async fn reload(&self) -> Result<u64> {
         let _lock = self.reload_lock.lock().await;
         self.reload_locked().await

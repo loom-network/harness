@@ -40,9 +40,10 @@ Set-Content build/fixture.command quit
 With the two fixture servers running, set `HARNESS_JAVA` to Java 21 and
 `HARNESS_JAVA_HOST` to the SDK host jar. Install the dashboard's locked web
 dependencies and build the Social addon. Run `node tools/integration/dashboard.cjs`
-with ports 25655–25657 free. The test starts its own proxy and dashboard.
+with ports 25655–25658 and 25668 free and Loom's patched runtime prepared.
+The test starts its own proxy, dashboard and on-demand Loom server.
 It verifies drain and reopen ordering, lost control responses, new joins
-during a drain, and evacuation to the surviving test server.
+during a drain, evacuation, managed restart, routing traces and stored statistics.
 
 ## Compatibility coverage
 

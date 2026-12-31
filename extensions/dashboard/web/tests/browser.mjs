@@ -152,7 +152,10 @@ test("operator workflows, narrow layouts and read-only access", async (t) => {
   await see("Queued 4 for prisons. 1 remaining.");
   await button("Review batch").click();
   await act("Queue transfers");
-  await see("Safe to restart");
+  await see("Drained");
+  await button("Restart managed Loom").click();
+  await act("Restart Loom");
+  await see("Loom restarted and is accepting players.");
   await link("Explore regions").click();
   await see("Chunk activity");
   await wait();
@@ -223,4 +226,26 @@ test("operator pages remain reachable from the phone navigation", async (t) => {
   await p.getByRole("menuitem", { name: "Incidents" }).click();
   await see("Low TPS");
   assert.equal(await p.evaluate(() => document.documentElement.scrollWidth - window.innerWidth), 0);
+});
+
+test("routing drilldown and persisted statistics periods", async (t) => {
+  const { p, go, see, link, button } = await harness(t);
+  await go("/routing");
+  await see("Routing diagnostics");
+  await link("1769648a").click();
+  await see("Candidate servers");
+  await see("At capacity · Tier 1");
+  await button("Show recent traces").click();
+  await p.getByLabel("Routing reference").fill("invalid");
+  await button("Open trace").click();
+  await see("Enter a valid routing reference.");
+  await link("Statistics").click();
+  await see("Proxy statistics");
+  await see("Highest sampled p95");
+  await Promise.all([
+    p.waitForResponse((response) => response.url().endsWith("/api/statistics/24h")),
+    link("Last 24 hours").click(),
+  ]);
+  await see("0 completed local waits");
+  assert.match(p.url(), /range=24h/);
 });

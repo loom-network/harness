@@ -34,6 +34,9 @@ pub(super) enum Read {
     Pages,
     Page { addon: String, id: String },
     Addons,
+    RoutingTraces,
+    RoutingTrace { id: Uuid },
+    Maintenance { server: String },
 }
 
 #[derive(Deserialize, serde::Serialize)]
@@ -59,6 +62,10 @@ pub(super) enum Operation {
     },
     Reopen {
         server: String,
+    },
+    RestartManaged {
+        server: String,
+        boot: Uuid,
     },
     ProxyDrain,
     ProxyReopen,

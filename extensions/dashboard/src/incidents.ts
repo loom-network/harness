@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { Field, Id, Model } from "harness";
-import type { EventCtx, WebCtx, WebRequest } from "harness";
+import type { EventCtx, WebCtx, WebRequest, WebTransfer } from "harness";
 
 type Kind = "transfer" | "tps" | "addon";
 type Metrics = NonNullable<WebRequest["metrics"]>;
@@ -15,6 +15,7 @@ class Incident {
   @Field({ type: "string" }) detail!: string;
   @Field({ type: "boolean" }) open!: boolean;
   @Field({ type: "integer" }) resolvedAt?: number;
+  @Field({ type: "string" }) traceId?: string;
   @Field({ type: "array" }) events: { time: number; detail: string }[] = [];
 }
 
@@ -29,6 +30,7 @@ function create(
   player: string,
   detail: string,
   time: number,
+  traceId?: string,
 ) {
   const db = ctx.db(Incident);
   const entry = db.create({
@@ -38,15 +40,16 @@ function create(
     player,
     detail,
     time,
+    traceId,
     open: kind === "tps",
     events: [{ time, detail }],
   });
   db.insert(entry, { ttl });
 }
 
-export function transferFailed(ctx: EventCtx<{ target: string; reason: string }>) {
+export function transferFailed(ctx: EventCtx<{ target: string; reason: string; transfer?: WebTransfer }>) {
   const detail = "Transfer to " + ctx.args.target + " failed. " + ctx.args.reason.slice(0, 160);
-  create(ctx, "transfer", ctx.server, ctx.name, detail, Date.now());
+  create(ctx, "transfer", ctx.server, ctx.name, detail, Date.now(), ctx.args.transfer?.traceId);
 }
 
 export async function monitor(ctx: EventCtx<Metrics>, time: number) {
@@ -90,7 +93,7 @@ export async function monitor(ctx: EventCtx<Metrics>, time: number) {
 export async function incidents(ctx: WebCtx) {
   const list = await ctx.db(Incident).find({}, { sort: "time", descending: true, limit: 100 });
   ctx.ui.respond({
-    body: list.map(({ id, time, kind, server, player, detail, resolvedAt, events }) => ({
+    body: list.map(({ id, time, kind, server, player, detail, resolvedAt, events, traceId }) => ({
       id,
       time,
       kind,
@@ -99,6 +102,7 @@ export async function incidents(ctx: WebCtx) {
       detail,
       resolvedAt: resolvedAt ?? null,
       events,
+      traceId: traceId ?? null,
     })),
   });
 }

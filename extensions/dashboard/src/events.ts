@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { EventHandler, Events, Field, Id, Listener, Model } from "harness";
 import type { CommandDenial, EventCtx, WebCtx, WebRequest, WebTransfer } from "harness";
 import { monitor, transferFailed } from "./incidents";
+import { sampleStatistics } from "./statistics/index";
 
 @Model("profiles")
 class Profile {
@@ -146,5 +147,6 @@ class NetworkEvents {
     }
     while (history.length && history[0].time < time - 900_000) history.shift();
     await monitor(ctx, time);
+    await sampleStatistics(ctx, time);
   }
 }

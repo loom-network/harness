@@ -7,6 +7,7 @@ import { useNetwork } from "@/components/network";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import type { Server } from "@/contract";
+import { Restart } from "./restart";
 
 function freeSlots(server: Server) {
   return server.capacity - server.players - server.reserved;
@@ -116,7 +117,7 @@ function Batch({ server, targets }: { server: Server; targets: Server[] }) {
 }
 
 export function mayRestart(server: Server) {
-  return server.draining && server.players === 0 && server.reserved === 0;
+  return server.ready && server.draining && server.players === 0 && server.reserved === 0;
 }
 
 export function Maintenance({ server }: { server: Server }) {
@@ -134,11 +135,11 @@ export function Maintenance({ server }: { server: Server }) {
     <section className="mt-5 border-t pt-4">
       <h2 className="flex items-center gap-2 font-semibold">
         <Icon size={16} aria-hidden className={safe ? "text-live" : ""} />
-        {safe ? "Safe to restart" : "Maintenance"}
+        {safe ? "Drained" : "Maintenance"}
       </h2>
       <p className="mt-1 text-muted-foreground" role="status">
         {safe
-          ? "No players or reservations remain. Reopen this server when it’s ready."
+          ? "No players or reservations remain in the latest snapshot."
           : !server.draining
             ? "Drain this server to route new joins elsewhere and move players in batches."
             : "New joins are blocked here. Waiting on " +
@@ -150,6 +151,7 @@ export function Maintenance({ server }: { server: Server }) {
       {server.draining && server.players > 0 && viewer.manage && (
         <Batch server={server} targets={targets} />
       )}
+      {viewer.manage && <Restart server={server.id} drained={safe} />}
     </section>
   );
 }

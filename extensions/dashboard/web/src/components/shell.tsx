@@ -10,6 +10,7 @@ import {
   Map,
   Monitor,
   PanelsTopLeft,
+  Route,
   ScrollText,
   Users,
 } from "lucide-react";
@@ -33,6 +34,8 @@ const navigation = [
   { to: "/", name: "Overview", icon: PanelsTopLeft },
   { to: "/servers", name: "Servers", icon: Layers },
   { to: "/players", name: "Players", icon: Users },
+  { to: "/routing", name: "Routing", icon: Route },
+  { to: "/statistics", name: "Statistics", icon: Activity },
   { to: "/regions", name: "Regions", icon: Map },
   { to: "/addons", name: "Addons", icon: Boxes },
   { to: "/incidents", name: "Incidents", icon: Bell },

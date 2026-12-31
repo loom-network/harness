@@ -57,6 +57,10 @@ async function verify(call, playerId) {
   const status = await call("snapshot");
   assert.ok(status.servers.find((s) => s.id === "hub").draining);
   assert.equal(status.players.find((p) => p.id === playerId).server, "hub");
+  const maintenance = await call("maintenance/hub");
+  assert.equal(maintenance.managed, false);
+  assert.ok(maintenance.players > 0);
+  await call("action", { type: "restart-managed", server: "hub", boot: maintenance.boot }, 400);
   const newcomer = connect("DrainJoin", "default.test", 25655, true);
   try {
     await waitFor(newcomer, "Connected to survival");

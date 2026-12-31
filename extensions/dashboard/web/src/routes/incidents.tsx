@@ -72,6 +72,11 @@ function Details({ item }: { item: Incident }) {
             <dd>{item.player || "Unspecified"}</dd>
           </div>
         </dl>
+        {item.traceId && (
+          <Link className="block w-fit hover:underline" to="/routing" search={{ trace: item.traceId }}>
+            Open routing trace
+          </Link>
+        )}
         {server && (
           <Link
             className="inline-flex items-center gap-2 font-medium hover:underline"

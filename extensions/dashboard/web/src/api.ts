@@ -1,6 +1,7 @@
 import { z } from "zod";
-import { action, device, snapshot, transfer, viewer, type Action } from "./contract";
+import { action, device, routingTrace, snapshot, traceSummary, transfer, viewer, type Action } from "./contract";
 import * as ops from "./lib/operations";
+import { statistics, statisticsRange, type StatisticsRange } from "./lib/statistics";
 
 export class ApiError extends Error {
   constructor(
@@ -50,12 +51,18 @@ export const api = {
   preview: () => request("preview", snapshot),
   snapshot: () => request("snapshot", snapshot),
   history: (id: string) => request("history/" + z.uuid().parse(id), z.array(transfer)),
+  routing: () => request("routing", z.array(traceSummary)),
+  trace: (id: string) => request("routing/" + z.uuid().parse(id), routingTrace),
+  statistics: (range: StatisticsRange) => request("statistics/" + statisticsRange.parse(range), statistics),
   action: async (value: Action) => {
     await request("action", z.null(), action.parse(value));
   },
   players: () => request("players", z.array(ops.knownPlayer)),
   inspect: (id: string) => request("inspect/" + z.uuid().parse(id), ops.inspection),
   regions: (server: string) => request("regions/" + segment(server), ops.telemetry),
+  maintenance: (server: string) => request("maintenance/" + segment(server), ops.maintenance),
+  restart: (value: z.infer<typeof ops.restart>) =>
+    request("action", z.object({ boot: z.uuid() }), ops.restart.parse(value)),
   evacuate: (value: z.infer<typeof ops.evacuation>) =>
     request("action", ops.queued, ops.evacuation.parse(value)),
   addons: () => request("addons", z.array(ops.manifest)),

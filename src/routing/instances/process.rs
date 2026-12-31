@@ -1,11 +1,15 @@
 use super::record::Record;
 use crate::config::ManagedServer;
 use crate::routing::control::Health;
-use anyhow::{Context, Result};
+use anyhow::{Context, Result, ensure};
 use std::fs::{File, OpenOptions, TryLockError};
 use std::process::{ExitStatus, Stdio};
 use std::time::{Duration, Instant};
-use tokio::process::{Child, Command};
+use tokio::{
+    io::AsyncWriteExt,
+    process::{Child, Command},
+    time::timeout,
+};
 use uuid::Uuid;
 
 #[derive(Default)]
@@ -20,6 +24,41 @@ pub(super) struct Process {
 }
 
 impl Process {
+    pub(super) fn owns_boot(&self, boot: Uuid) -> bool {
+        self.child
+            .as_ref()
+            .is_some_and(|child| child.stdin.is_some())
+            && self.record.is_some_and(|record| record.boot == Some(boot))
+    }
+
+    pub(super) async fn restart(&mut self, settings: &ManagedServer, boot: Uuid) -> Result<()> {
+        self.poll(settings)?;
+        ensure!(
+            self.owns_boot(boot),
+            "This Loom process must be restarted from its console."
+        );
+        let child = self.child.as_mut().expect("owned Loom child");
+        let status = timeout(Duration::from_secs(35), async {
+            child
+                .stdin
+                .as_mut()
+                .expect("owned Loom input")
+                .write_all(b"stop\n")
+                .await?;
+            child.wait().await
+        })
+        .await
+        .context("Loom did not stop within 35 seconds.")?
+        .context("Could not stop Loom gracefully.")?;
+        if !status.success() {
+            self.release(settings)?;
+            anyhow::bail!("Loom exited with {status}. Check its logs before starting it again.");
+        }
+        let lease = self._lease.take().expect("owned Loom launch lease");
+        *self = Self::default();
+        self.launch(settings, lease)
+    }
+
     pub(super) fn poll(&mut self, settings: &ManagedServer) -> Result<Option<ExitStatus>> {
         let Some(child) = self.child.as_mut() else {
             return Ok(None);
@@ -132,7 +171,7 @@ impl Process {
             .args(&settings.arguments)
             .env("HARNESS_MANAGED_INSTANCE", record.launch.to_string())
             .current_dir(&settings.directory)
-            .stdin(Stdio::null())
+            .stdin(Stdio::piped())
             .stdout(Stdio::inherit())
             .stderr(Stdio::inherit())
             .spawn();

@@ -1,8 +1,10 @@
-import type { WebCtx, WebOperation, WebRequest } from "harness";
+import type { WebCtx, WebOperation, WebRead, WebRequest } from "harness";
 import { issue, logout, poll, revoke, session, sessions, viewer } from "./auth";
 import { audit, history, inspect, players, profile, records } from "./events";
 import { incidents } from "./incidents";
-import type { WebRead } from "harness";
+import { statistics } from "./statistics/index";
+
+const uuid = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 
 function snapshot(ctx: WebCtx) {
   const metrics = ctx.args.metrics!;
@@ -16,6 +18,10 @@ function operation(body: WebRequest["body"]): WebOperation | undefined {
   const { type, server } = body;
   if ((type === "drain" || type === "reopen") && typeof server === "string")
     return { type, server };
+  if (type === "restart-managed" && typeof server === "string" &&
+      typeof body.boot === "string" && uuid.test(body.boot)) {
+    return { type, server, boot: body.boot };
+  }
   if (
     type === "evacuate" &&
     typeof server === "string" &&
@@ -29,8 +35,11 @@ function operation(body: WebRequest["body"]): WebOperation | undefined {
 
 function read(path: string): WebRead | undefined {
   const [group, addon, id] = path.split("/");
+  if (path === "routing") return { type: "routing-traces" };
+  if (group === "routing" && addon && !id && uuid.test(addon)) return { type: "routing-trace", id: addon };
   if (path === "pages" || path === "addons") return { type: path };
-  if (group === "regions" && addon && !id) return { type: "regions", server: addon };
+  if ((group === "regions" || group === "maintenance") && addon && !id)
+    return { type: group, server: addon };
   if (group === "pages" && addon && id) return { type: "page", addon, id };
 }
 
@@ -87,6 +96,8 @@ export async function request(ctx: WebCtx) {
   if (playerId) return inspect(ctx, playerId);
   if (route === "GET players") return players(ctx);
   if (route === "GET incidents") return incidents(ctx);
+  if (route === "GET statistics/1h") return statistics(ctx, "1h");
+  if (route === "GET statistics/24h") return statistics(ctx, "24h");
   if (method === "GET") {
     const query = read(path);
     if (query) return ctx.ui.respond({ body: null, read: query });

@@ -70,6 +70,15 @@ impl Session {
             .is_some_and(|waiting| waiting.target == target)
     }
 
+    pub(super) fn record_local_wait(&self, destination: &str) {
+        if let Some(waiting) = &self.waiting
+            && waiting.queue.is_none()
+            && self.network.route_contains(&waiting.target, destination)
+        {
+            self.network.telemetry.waited(waiting.started.elapsed());
+        }
+    }
+
     pub(super) fn queued_for(&self, target: &str) -> bool {
         self.waiting
             .as_ref()

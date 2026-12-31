@@ -20,6 +20,7 @@ enum Failure {
     Forbidden,
     Invalid,
     Conflict,
+    NotFound,
     Validation(String),
     Unavailable,
 }
@@ -41,6 +42,10 @@ impl IntoResponse for Failure {
             Self::Conflict => (
                 StatusCode::CONFLICT,
                 "Configuration changed. Refresh and try again.",
+            ),
+            Self::NotFound => (
+                StatusCode::NOT_FOUND,
+                "The requested record is no longer available.",
             ),
             Self::Validation(message) => {
                 return (

@@ -6,6 +6,8 @@ import { Button } from "./ui/button";
 
 const labels = { mspt: "Tick time", players: "Players", tps: "TPS" };
 type Metric = keyof typeof labels;
+type ChartServer = Pick<Server, "id" | "ready" | Metric>;
+type ChartSnapshot = Pick<Snapshot, "time" | "history"> & { servers: ChartServer[] };
 const inks = ["#c8471b", "#186387", "#30795d", "#986326", "#774c93", "#b83d50"];
 
 function reading(metric: Metric, value: number) {
@@ -27,7 +29,7 @@ function rangeTop(metric: Metric, peak: number) {
   return 4 * (metric === "players" ? Math.ceil(interval * step) : interval * step);
 }
 
-function chartData(data: Snapshot, minutes: number, metric: Metric) {
+function chartData(data: ChartSnapshot, minutes: number, metric: Metric, cadence: number, live: boolean) {
   const end = data.time;
   const start = end - minutes * 60_000;
   const serverSamples = new Map<string, Sample[]>();
@@ -40,7 +42,7 @@ function chartData(data: Snapshot, minutes: number, metric: Metric) {
   let peak = 0;
   const groups = data.servers.map((server, index) => {
     const samples = serverSamples.get(server.id) ?? [];
-    if (server.ready) samples.push({ ...server, server: server.id, time: end });
+    if (live && server.ready) samples.push({ ...server, server: server.id, time: end });
     for (const sample of samples) peak = Math.max(peak, sample[metric]);
     return { server, samples, color: inks[index % inks.length] };
   });
@@ -52,7 +54,7 @@ function chartData(data: Snapshot, minutes: number, metric: Metric) {
     const path = samples
       .map((sample) => {
         const point =
-          (sample.time - previous > 12_000 ? "M" : "L") + x(sample.time) + "," + y(sample[metric]);
+          (sample.time - previous > cadence * 2.4 ? "M" : "L") + x(sample.time) + "," + y(sample[metric]);
         previous = sample.time;
         return point;
       })
@@ -62,9 +64,9 @@ function chartData(data: Snapshot, minutes: number, metric: Metric) {
   return { traces, top, x, y, start, end };
 }
 
-function closest(samples: Sample[], time: number) {
+function closest(samples: Sample[], time: number, cadence: number) {
   let found: Sample | undefined;
-  let distance = 6_000;
+  let distance = cadence * 1.2;
   for (const sample of samples) {
     if (Math.abs(sample.time - time) <= distance) {
       found = sample;
@@ -74,7 +76,7 @@ function closest(samples: Sample[], time: number) {
   return found;
 }
 
-function Readout({ server, value, color }: { server: Server; value: string; color: string }) {
+function Readout({ server, value, color }: { server: ChartServer; value: string; color: string }) {
   return (
     <div className="flex min-w-0 items-center gap-2 font-mono text-xs">
       <span aria-hidden className="h-0.5 w-4 shrink-0" style={{ backgroundColor: color }} />
@@ -86,19 +88,24 @@ function Readout({ server, value, color }: { server: Server; value: string; colo
   );
 }
 
-export function SignalChart({ data }: { data: Snapshot }) {
+export function SignalChart({ data, window, cadence = 5_000 }: {
+  data: ChartSnapshot;
+  window?: number;
+  cadence?: number;
+}) {
   const [metric, setMetric] = useState<Metric>("mspt");
-  const [minutes, setMinutes] = useState(5);
+  const [selected, setMinutes] = useState(5);
+  const minutes = window ?? selected;
   const [cursor, setCursor] = useState<number>();
   const { traces, top, start, end, x, y } = useMemo(
-    () => chartData(data, minutes, metric),
-    [data, minutes, metric],
+    () => chartData(data, minutes, metric, cadence, window === undefined),
+    [data, minutes, metric, cadence, window],
   );
   const time = cursor === undefined ? end : Math.min(end, Math.max(start, cursor));
   const position = x(time);
   const focused = traces.map((trace) => ({
     ...trace,
-    value: closest(trace.samples, time)?.[metric],
+    value: closest(trace.samples, time, cadence)?.[metric],
   }));
 
   return (
@@ -121,7 +128,7 @@ export function SignalChart({ data }: { data: Snapshot }) {
             </Button>
           ))}
         </div>
-        <div
+        {window === undefined && <div
           role="group"
           aria-label="History length"
           className="inline-flex rounded-md border bg-background p-0.5"
@@ -142,7 +149,7 @@ export function SignalChart({ data }: { data: Snapshot }) {
               {window}m
             </Button>
           ))}
-        </div>
+        </div>}
       </div>
       <div className="relative mt-7 mr-2 mb-9 ml-9 h-42 has-focus-visible:outline-2 has-focus-visible:outline-offset-4 md:h-47">
         {[0, 1, 2, 3, 4].map((index) => (

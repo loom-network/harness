@@ -1,5 +1,6 @@
 mod process;
 mod record;
+mod restart;
 mod retirement;
 
 use super::backend::Player;

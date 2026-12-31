@@ -1,4 +1,5 @@
 import { ArrowRight, ShieldCheck } from "lucide-react";
+import { Link } from "@tanstack/react-router";
 import { api } from "@/api";
 import { CopyButton } from "@/components/copy-button";
 import { Report, useReport } from "@/components/report";
@@ -31,6 +32,7 @@ function History({ transfers }: Pick<Inspection, "transfers">) {
             <span className={event.success ? "text-live" : "text-destructive"}>
               {event.success ? "Succeeded" : "Failed"}
             </span>
+            {event.traceId && <Link className="text-xs underline" to="/routing" search={{ trace: event.traceId }}>Trace</Link>}
           </li>
         ))}
       </ol>

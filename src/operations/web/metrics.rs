@@ -4,6 +4,13 @@ use serde_json::{Value, json};
 use std::sync::atomic::Ordering;
 use uuid::Uuid;
 
+fn statistics_scope(network: &Network) -> String {
+    network.config.cluster.as_ref().map_or_else(
+        || network.config.listen.to_string(),
+        |cluster| cluster.id.to_string(),
+    )
+}
+
 pub(crate) fn sample(network: &Network) -> Value {
     let servers: Vec<_> = network
         .config
@@ -11,7 +18,7 @@ pub(crate) fn sample(network: &Network) -> Value {
         .keys()
         .filter_map(|id| {
             let (h, _) = network.sample(id)?;
-            Some(json!({"id":id, "tps":h.tps, "mspt":h.mspt, "players":h.players, "ready":h.ready}))
+            Some(json!({"id":id, "tps":h.tps, "mspt":h.mspt, "p95":h.p95, "players":h.players, "ready":h.ready}))
         })
         .collect();
     let players: Vec<_> = network
@@ -24,7 +31,11 @@ pub(crate) fn sample(network: &Network) -> Value {
             })
         })
         .collect();
-    json!({"servers":servers,"addons":network.extensions.stats(),"players":players})
+    json!({
+        "servers": servers, "addons": network.extensions.stats(), "players": players,
+        "operations": network.telemetry.operation_counts(),
+        "statisticsScope": statistics_scope(network),
+    })
 }
 
 impl App {
@@ -59,7 +70,8 @@ impl App {
         }
         json!({
             "revision":network.revision, "lobby":network.config.lobby, "draining":self.runtime.draining.load(Ordering::Acquire),
-            "servers":servers, "players":players, "addons":addons, "transfers":transfers
+            "servers":servers, "players":players, "addons":addons, "transfers":transfers,
+            "statisticsScope":request.map(|_| statistics_scope(network))
         })
     }
 }

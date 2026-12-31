@@ -120,6 +120,8 @@ declare module "harness" {
   };
   export type WebCtx = EventCtx<WebRequest> & { event: "web_request" };
   export type WebTransfer = {
+    traceId?: string;
+    protocol?: number | null;
     time: number;
     kind: string;
     source: string;
@@ -133,6 +135,16 @@ declare module "harness" {
     permission: string;
     reason: string;
     server: string;
+  };
+  export type OperationVolume = { success: number; failure: number; buckets: number[] };
+  export type RoutingFailureCount = { protocol: number; server: string; count: number };
+  export type OperationCounters = {
+    boot: string;
+    boundsMs: number[];
+    login: OperationVolume;
+    transfer: OperationVolume;
+    queue: number[];
+    failures: RoutingFailureCount[];
   };
   export interface WebRequest {
     method: "GET" | "POST";
@@ -169,6 +181,8 @@ declare module "harness" {
         maxUs: number;
       }>;
       transfers: WebTransfer[];
+      operations?: OperationCounters;
+      statisticsScope?: string | null;
       inspection?: {
         online: boolean;
         operator: boolean;
@@ -190,10 +204,13 @@ declare module "harness" {
       }
     | { type: "rollback"; name: string; revision: number }
     | { type: "drain" | "reopen"; server: string }
+    | { type: "restart-managed"; server: string; boot: string }
     | { type: "proxy-drain" | "proxy-reopen" | "reload" };
   export type WebRead =
-    | { type: "regions"; server: string }
+    | { type: "regions" | "maintenance"; server: string }
     | { type: "addons" | "pages" }
+    | { type: "routing-traces" }
+    | { type: "routing-trace"; id: string }
     | { type: "page"; addon: string; id: string };
   export type WebResponse =
     | {

@@ -31,6 +31,7 @@ impl Session {
             .telemetry
             .begin(self.network.revision, kind, &self.backend.id);
         trace.player(self.player.profile.player);
+        trace.protocol(self.client.protocol());
         trace
     }
 
@@ -272,6 +273,7 @@ impl Session {
             self.network.cancel_prepare(&id, &admission).await?;
         } else {
             trace.finish(true, "");
+            self.record_local_wait(&id);
             if let Err(error) = self.clear_waiting().await {
                 eprintln!(
                     "Could not complete queue entry for {}: {error:#}",

@@ -15,6 +15,21 @@ impl App {
     ) -> Result<Value> {
         match request {
             Read::Addons => Ok(self.catalog(network)),
+            Read::RoutingTraces => Ok(Value::Array(network.telemetry.recent_traces(64))),
+            Read::RoutingTrace { id } => {
+                let manager = format!("harness.{}.manage", self.owner);
+                let include_reason = input.permissions.iter().any(|p| p == "*" || p == &manager);
+                let record = network.telemetry.trace(id).ok_or(Failure::NotFound)?;
+                Ok(record.detail(include_reason))
+            }
+            Read::Maintenance { server } => {
+                let health = network.health(&server).await?;
+                let owned = network.owns_instance(&health);
+                Ok(
+                    json!({"boot":health.boot, "ready":health.ready, "draining":health.draining,
+                    "players":health.players, "reserved":health.reserved, "managed":owned}),
+                )
+            }
             Read::Pages => Ok(Value::Array(network.extensions.pages(&input.permissions))),
             Read::Page { addon, id } => {
                 if !network

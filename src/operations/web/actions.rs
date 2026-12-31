@@ -49,6 +49,17 @@ impl App {
             Operation::Reopen { server } => {
                 self.runtime.set_drain(&server, "reopen", true).await?;
             }
+            Operation::RestartManaged { server, boot } => {
+                let health =
+                    self.runtime
+                        .restart_managed(&server, boot)
+                        .await
+                        .map_err(|error| {
+                            eprintln!("Managed Loom restart for {server}: {error:#}");
+                            Failure::Validation(error.to_string())
+                        })?;
+                return Ok(json!({"boot":health.boot}));
+            }
             Operation::Evacuate {
                 server,
                 target,

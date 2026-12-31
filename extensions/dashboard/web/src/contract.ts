@@ -21,8 +21,17 @@ export const addon = z.object({
   name: z.string(), calls: integer, failed: integer, avgUs: number, maxUs: number,
 });
 export const transfer = z.object({
+  traceId: id.optional(), protocol: integer.nullish(),
   time: integer, kind: z.string(), source: z.string(), destination: z.string(),
   success: z.boolean(), elapsedMs: number,
+});
+export const traceSummary = transfer.extend({ traceId: id });
+export const routingTrace = traceSummary.extend({
+  revision: integer, requested: z.string(), routes: z.array(z.string()), reason: z.string().optional(),
+  recoveredFrom: id.nullable(), omittedEvents: integer,
+  candidates: z.array(z.object({ server: z.string(), tier: integer, eligibility: z.string(), score: number.optional() })),
+  attempts: z.array(z.object({ server: z.string(), stage: z.string(), outcome: z.string() })),
+  stages: z.array(z.object({ name: z.string(), ms: number })),
 });
 export const sample = z.object({
   time: integer, server: z.string(), players: integer, tps: number, mspt: number,
@@ -43,6 +52,8 @@ export type Server = z.infer<typeof server>;
 export type Player = z.infer<typeof player>;
 export type Addon = z.infer<typeof addon>;
 export type Transfer = z.infer<typeof transfer>;
+export type TraceSummary = z.infer<typeof traceSummary>;
+export type RoutingTrace = z.infer<typeof routingTrace>;
 export type Sample = z.infer<typeof sample>;
 export type Snapshot = z.infer<typeof snapshot>;
 export type Action = z.infer<typeof action>;
