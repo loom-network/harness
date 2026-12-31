@@ -172,7 +172,7 @@ async function run() {
     const device = await call("device", {});
     assert.equal(await call("poll", { secret: device.secret }), null);
     const username = "Panel" + Date.now().toString().slice(-9);
-    client = connect(username, "hub.test", 25655);
+    client = connect(username, "hub.test", 25655, false, { checkTimeoutInterval: 120000 });
     await waitFor(client, "Connected to hub");
     const approve = "dashboard approve " + device.code;
     await command(client, approve, "need dashboard access");

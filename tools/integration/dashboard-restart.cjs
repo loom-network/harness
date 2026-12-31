@@ -66,10 +66,11 @@ async function verify(call, server) {
 }
 
 async function cleanup(server) {
-  if (!server || !fs.existsSync(path.join(server.dir, "fixture-launches"))) return;
+  if (!server) return;
   const exit = path.join(server.dir, "fixture-exit");
   const before = fs.existsSync(exit) ? fs.statSync(exit).mtimeMs : 0;
   fs.writeFileSync(path.join(server.dir, "fixture-stop"), "stop\n");
+  if (!fs.existsSync(path.join(server.dir, "fixture-launches"))) return;
   await waitForState("managed fixture exit", () => fs.existsSync(exit) && fs.statSync(exit).mtimeMs > before, 50000);
 }
 

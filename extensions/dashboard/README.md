@@ -31,8 +31,8 @@ The proxy rechecks permissions on each protected request.
 The public `/status` page shows server health and aggregate counts. It omits
 player names, transfer history, addon statistics and management controls.
 Set `preview = false` to disable public data. All listeners bind to loopback.
-The addon samples every five seconds. Charts show the last 15 minutes of
-samples since the addon started. If Loom cannot verify permissions, protected
+The addon samples every five seconds. The overview chart shows up to 15 minutes
+of samples since the addon started. If Loom cannot verify permissions, protected
 requests return 503 and keep the session. The dashboard retries when Loom
 recovers. Removing a grant immediately blocks access on the next request.
 
