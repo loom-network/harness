@@ -89,3 +89,20 @@ Economy's [page manifest](../economy/dashboard/pages.json) and
 [Transactions component](../economy/dashboard/transactions.tsx) are both in
 Economy. The [ledger service](../economy/src/ledger.ts) verifies
 `harness.economy.audit` before reading transactions.
+
+## Minecraft server list
+
+Managers can edit the multiplayer listing from **Servers**. The MOTD supports
+two rows. Each MOTD or hover row accepts left, center and right columns. Use a
+single column to anchor a line, or fill several to place them together. Both
+areas accept MiniMessage. Hover strings use the closest Minecraft legacy color.
+Alignment follows the default client font.
+
+Leave the displayed counts blank to use live values. `{online}` and `{max}`
+show the advertised counts. `{total_players}`, `{capacity}` and `{ready_servers}`
+show current proxy players, backend capacity and ready servers. `{route}` and
+`{version}` show the matched route and the status protocol's Minecraft version.
+
+Saving updates subsequent pings immediately and writes `server-list.toml` beside
+`harness.toml`. The displayed counts apply to the listing. Admission and backend
+capacity still follow the server configuration.

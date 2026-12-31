@@ -108,6 +108,15 @@ export async function request(ctx: WebCtx) {
     return ctx.ui.respond({ status: 403, body: { message: "Management permission is required." } });
   }
   if (route === "GET audit") return records(ctx);
+  if (route === "GET server-list") return ctx.ui.respond({ body: null, read: { type: "server-list" } });
+  if (route === "POST server-list") {
+    const body = ctx.args.body;
+    if (body && typeof body === "object" && !Array.isArray(body) && typeof body.revision === "number"
+      && body.settings && typeof body.settings === "object" && !Array.isArray(body.settings)) {
+      return ctx.ui.respond({ body: null, operation: { type: "server-list", revision: body.revision, settings: body.settings } });
+    }
+    return ctx.ui.respond({ status: 400, body: { message: "Invalid server list settings." } });
+  }
   if (route === "GET sessions") return ctx.ui.respond({ body: sessions(ctx) });
   if (route === "POST settings" || route === "POST rollback") return settings(ctx);
   if (route === "POST revoke") {

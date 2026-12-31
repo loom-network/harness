@@ -243,6 +243,27 @@ test("Economy mounts its React transaction view and filters the ledger", async (
   await see("This addon page is no longer available.");
 });
 
+test("operator saves two-column lines, hover text and advertised counts", async (t) => {
+  const { p, go, see, button, routes } = await harness(t);
+  await go("/servers");
+  await button("Edit server list").click();
+  await p.getByLabel("MOTD line 1 left").fill("<gold>Harness</gold>");
+  await p.getByLabel("MOTD line 1 right").fill("{online}/{max}");
+  await p.getByLabel("MOTD line 2 center").fill("{route}");
+  await p.getByLabel("Displayed online").fill("17");
+  await p.getByLabel("Displayed max").fill("50");
+  await button("Add hover line").click();
+  await p.getByLabel("Hover line 1 center").fill("<aqua>{total_players}</aqua>");
+  await button("Save server list").click();
+  await see("Server list updated.");
+  const { settings } = routes["server-list"]();
+  assert.equal(settings.motd.length, 2);
+  assert.equal(settings.motd[0].right, "{online}/{max}");
+  assert.equal(settings.playerList[0].center, "<aqua>{total_players}</aqua>");
+  assert.equal(settings.online, 17);
+  assert.equal(settings.max, 50);
+});
+
 test("routing drilldown and persisted statistics periods", async (t) => {
   const { p, go, see, link, button } = await harness(t);
   await go("/routing");

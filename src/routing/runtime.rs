@@ -1,4 +1,5 @@
 use crate::config::Config;
+use crate::config::server_list::ServerList;
 use crate::routing::control::{Admission, Health, Network};
 use anyhow::{Result, ensure};
 use std::sync::Arc;
@@ -166,6 +167,25 @@ impl Runtime {
     pub async fn reload(&self) -> Result<u64> {
         let _lock = self.reload_lock.lock().await;
         self.reload_locked().await
+    }
+
+    pub(crate) async fn update_server_list(
+        &self,
+        revision: u64,
+        settings: ServerList,
+    ) -> Result<Option<u64>> {
+        let _lock = self.reload_lock.lock().await;
+        let mut next = self.snapshot();
+        if next.revision != revision {
+            return Ok(None);
+        }
+        next.revision = revision
+            .checked_add(1)
+            .ok_or_else(|| anyhow::anyhow!("Revision limit reached"))?;
+        settings.save(&next.config.store.base)?;
+        Arc::make_mut(&mut next.config).server_list = settings;
+        self.current.send_replace(next);
+        Ok(Some(revision + 1))
     }
 
     pub(crate) async fn reload_locked(&self) -> Result<u64> {

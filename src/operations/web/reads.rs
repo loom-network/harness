@@ -14,6 +14,13 @@ impl App {
         request: Read,
     ) -> Result<Value> {
         match request {
+            Read::ServerList => {
+                let manager = format!("harness.{}.manage", self.owner);
+                if !input.permissions.iter().any(|p| p == "*" || p == &manager) {
+                    return Err(Failure::Forbidden);
+                }
+                Ok(json!({"revision":network.revision,"settings":network.config.server_list}))
+            }
             Read::Addons => Ok(self.catalog(network)),
             Read::RoutingTraces => Ok(Value::Array(network.telemetry.recent_traces(64))),
             Read::RoutingTrace { id } => {

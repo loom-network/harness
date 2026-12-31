@@ -166,6 +166,11 @@ export function network() {
   routes["regions/prisons"] = () => ({ server: "prisons", time: now, regions: [] });
   const boot = "b8fc95a3-907a-4ab3-bc87-6810b9415d78";
   routes["maintenance/hub"] = () => ({ ...server, boot, managed: true });
+  let listing = { revision: base.revision, settings: { motd: [], playerList: [], online: null, max: null } };
+  routes["server-list"] = (body) => {
+    if (body) listing = { revision: listing.revision + 1, settings: body.settings };
+    return listing;
+  };
   routes.action = (body) => {
     if (body.type === "drain") server.draining = true;
     if (body.type === "reopen") server.draining = false;

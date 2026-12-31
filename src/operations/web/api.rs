@@ -30,6 +30,7 @@ pub(super) struct Inspection {
 #[derive(Deserialize)]
 #[serde(tag = "type", rename_all = "kebab-case", deny_unknown_fields)]
 pub(super) enum Read {
+    ServerList,
     Regions {
         server: String,
     },
@@ -57,6 +58,10 @@ pub(super) enum Read {
 #[derive(Deserialize, serde::Serialize)]
 #[serde(tag = "type", rename_all = "kebab-case", deny_unknown_fields)]
 pub(super) enum Operation {
+    ServerList {
+        revision: u64,
+        settings: crate::config::server_list::ServerList,
+    },
     Settings {
         name: String,
         revision: u64,

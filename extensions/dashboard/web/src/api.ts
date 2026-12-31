@@ -2,6 +2,7 @@ import { z } from "zod";
 import { action, device, routingTrace, snapshot, traceSummary, transfer, viewer, type Action } from "./contract";
 import * as ops from "./lib/operations";
 import { statistics, statisticsRange, type StatisticsRange } from "./lib/statistics";
+import { serverList, type ServerList } from "./lib/server-list";
 
 export class ApiError extends Error {
   constructor(
@@ -54,6 +55,8 @@ export const api = {
   routing: () => request("routing", z.array(traceSummary)),
   trace: (id: string) => request("routing/" + z.uuid().parse(id), routingTrace),
   statistics: (range: StatisticsRange) => request("statistics/" + statisticsRange.parse(range), statistics),
+  serverList: () => request("server-list", serverList),
+  saveServerList: (value: ServerList) => request("server-list", serverList, serverList.parse(value)),
   action: async (value: Action) => {
     await request("action", z.null(), action.parse(value));
   },

@@ -10,6 +10,7 @@ const maintenance = require('./dashboard-maintenance.cjs');
 const managed = require('./dashboard-restart.cjs');
 const stats = require('./dashboard-statistics.cjs');
 const pages = require('./dashboard-pages.cjs');
+const listing = require('./dashboard-listing.cjs');
 
 const root = fs.mkdtempSync("build/dashboard-");
 const directory = path.join(root, "addons/dashboard");
@@ -169,6 +170,7 @@ async function run() {
     await call("snapshot", undefined, 401);
     await call("routing", undefined, 401);
     await call("statistics/1h", undefined, 401);
+    await call("server-list", undefined, 401);
     await call("device", {}, 403, "http://localhost:9999");
     const device = await call("device", {});
     assert.equal(await call("poll", { secret: device.secret }), null);
@@ -207,6 +209,7 @@ async function run() {
     assert.ok(regions.regions.some((region) => region.chunks.some((chunk) => chunk.players)));
     assert.ok(regions.regions.every((region) => "workerMs" in region && "chunkCount" in region));
     const settings = await pages.verify(call, client, username);
+    await listing.verify(call);
     assert.ok(settings.commands.includes("reward"));
     const edit = { name: "economy", revision: settings.revision, changes: { daily: 250 }, apply: false };
     assert.equal((await call("settings", edit)).after.daily, 250);

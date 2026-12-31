@@ -1,6 +1,7 @@
 mod adapter;
 mod endpoints;
 mod managed;
+pub(crate) mod server_list;
 
 pub use adapter::Adapter;
 pub use managed::ManagedServer;
@@ -25,6 +26,8 @@ pub struct Config {
     pub admin_listen: Option<SocketAddr>,
     #[serde(default)]
     pub web: harness_web::Config,
+    #[serde(skip)]
+    pub(crate) server_list: server_list::ServerList,
     pub cluster: Option<crate::cluster::Config>,
     #[serde(default)]
     pub store: harness_store::Config,
@@ -90,6 +93,7 @@ impl Config {
         config.store.base = directory.to_path_buf();
         config.addon_dir = Some(directory.join("addons"));
         config.lang = harness_ui::lang::Catalog::core(Some(&directory.join("lang")))?;
+        config.server_list = server_list::ServerList::load(directory)?;
         let base = std::path::absolute(&config.store.base)?;
         for settings in config
             .servers

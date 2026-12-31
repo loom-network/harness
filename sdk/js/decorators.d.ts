@@ -195,6 +195,7 @@ declare module "harness" {
     };
   }
   export type WebOperation =
+    | { type: "server-list"; revision: number; settings: Json }
     | { type: "evacuate"; server: string; target: string; limit: number }
     | {
         type: "settings";
@@ -208,6 +209,7 @@ declare module "harness" {
     | { type: "restart-managed"; server: string; boot: string }
     | { type: "proxy-drain" | "proxy-reopen" | "reload" };
   export type WebRead =
+    | { type: "server-list" }
     | { type: "service"; service: string; version: number; method: string; data: Json }
     | { type: "regions" | "maintenance"; server: string }
     | { type: "addons" | "pages" }

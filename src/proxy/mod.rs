@@ -7,6 +7,7 @@ mod http;
 mod login;
 mod packs;
 mod session;
+mod status;
 mod suggestions;
 mod tick;
 mod ui;
@@ -27,7 +28,7 @@ use backend::Player;
 use harness_extension_api::Event;
 
 use control::Network;
-use packet::{Fields, string, text};
+use packet::{Fields, text};
 use runtime::Runtime;
 use session::Session;
 use std::collections::HashSet;
@@ -257,34 +258,5 @@ impl Proxy {
             );
         }
         result
-    }
-
-    async fn status(&self, wire: &mut Wire, host: &str, version: usize) -> Result<()> {
-        ensure!(wire.read().await? == [0], "Invalid status request");
-        let network = self.runtime.snapshot();
-        let protocol =
-            ClientProtocol::from_handshake(version, &network.config.experimental_protocols)
-                .unwrap_or(ClientProtocol::Java1211);
-        let route = network.route(host);
-        let online = self.active.lock().unwrap().len();
-        let max: u32 = network
-            .config
-            .servers
-            .keys()
-            .filter_map(|id| network.sample(id))
-            .map(|(health, _)| health.capacity)
-            .sum();
-        let json = serde_json::json!({
-            "version":{"name":protocol.name(),"protocol":protocol.version()},
-            "players":{"max":max,"online":online},
-            "description":{"text":format!("Harness | {route}")},
-            "enforcesSecureChat":false
-        });
-        let mut response = vec![0];
-        string(&json.to_string(), &mut response);
-        wire.send(&response).await?;
-        let ping = wire.read().await?;
-        ensure!(ping[0] == 1 && ping.len() == 9, "Invalid ping");
-        wire.send(&ping).await
     }
 }

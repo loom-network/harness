@@ -32,6 +32,17 @@ impl App {
 
     async fn perform(&self, operation: Operation) -> Result<Value> {
         match operation {
+            Operation::ServerList { revision, settings } => {
+                settings
+                    .validate()
+                    .map_err(|error| Failure::Validation(error.to_string()))?;
+                let revision = self
+                    .runtime
+                    .update_server_list(revision, settings.clone())
+                    .await?
+                    .ok_or(Failure::Conflict)?;
+                return Ok(json!({"revision":revision,"settings":settings}));
+            }
             Operation::Settings {
                 name,
                 revision,
